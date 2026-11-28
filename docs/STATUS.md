@@ -16,6 +16,16 @@ and possible extensions. This snapshot does not certify a live deployment.
   still feed word strength, i+1 known words and the progress panels; pitch-accent
   cards stay, paused by default). Introduction gates
   use sentence learning events, started book membership or a sentence card.
+- Assistant extras trimmed (2026-11-28, code only; rows and sync columns kept):
+  meaning checks, particle questions and phrase construction are no longer
+  generated or offered (book-page extras panel and bulk panels, background
+  `autoMeaningChoices` worker and its setting, Analyze-page picker, Quick Import
+  options). Review no longer shows the meaning question, and sequential unlock
+  no longer treats a stored check as a gate (`hasUsableCheck` is always false).
+  Already-saved particle questions and construction layers still display in the
+  reader/glossing. Remaining extras: walkthroughs, structure, grammar links.
+  The `meaning-assist` Edge Function and the parsers are untouched, and the
+  episode-preparation pack still has an optional constructions part.
 - i+1 sentence order (on by default since 2026-11-15, `settings.iPlusOneOrdering`, synced across devices,
   2026-11-07): new lessons are ordered by known-word coverage instead of
   reading order (`orderByIPlusOne`, `loadIPlusOneContext`/`findExploreCandidates`).

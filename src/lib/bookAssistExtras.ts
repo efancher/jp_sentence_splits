@@ -12,9 +12,8 @@ import { getBookWithExtras } from '../db/sentenceExtras';
 import { CONTEXT_WALKTHROUGH_VERSION, mergeChapterWalkthroughs, sentencesNeedingWalkthrough, validWalkthroughFor } from './contextWalkthrough';
 import { chunksMatchSource } from './chunking';
 import { connectivesWithoutLink, linkablePatterns, parseBookGrammarReply, type GrammarPatternRef } from './grammarLinkReply';
-import { constructionChecked, validLayersFor } from './phraseConstruction';
 import { applyQuickImportExtras, type Rejection } from './quickImportExtras';
-import { BOOK_EXTRA_KINDS, mergeBookExtraReplies, planBookExtraTasks, type BookExtraKind, type BookExtraSelection } from './bookAssistRun';
+import { BOOK_EXTRA_KINDS, mergeBookExtraReplies, type BookExtraKind, type BookExtraSelection } from './bookAssistRun';
 
 export interface BookExtraSentence {
   id: string;
@@ -40,10 +39,7 @@ export interface BookExtrasPlan {
 
 export const BOOK_EXTRA_LABELS: Record<BookExtraKind, { label: string; hint: string; existingNoun: string }> = {
   walkthroughs: { label: 'Walkthrough explanations', hint: 'how the parts make the meaning in context', existingNoun: 'a walkthrough' },
-  comprehension: { label: 'Meaning checks', hint: 'the right meaning plus wrong ones, and a contextual reading check', existingNoun: 'a meaning check' },
-  particles: { label: 'Particle questions', hint: 'what each に/で/と… is doing here', existingNoun: 'particle questions' },
   structure: { label: 'Sentence structure', hint: 'how the sentence splits into chunks', existingNoun: 'a saved analysis or draft' },
-  constructions: { label: 'Phrase construction', hint: 'how inflections and helpers build a phrase', existingNoun: 'construction layers' },
   grammar: { label: 'Grammar links', hint: 'which of your grammar patterns each sentence uses (shown once the sentence is walked through)', existingNoun: 'grammar links' },
 };
 
@@ -95,10 +91,7 @@ export async function planBookAssistExtras(bookId: string): Promise<BookExtrasPl
   const emptyStatus = (): BookExtraStatus => ({ missing: [], existing: [], outdated: [] });
   const kinds: Record<BookExtraKind, BookExtraStatus> = {
     structure: emptyStatus(),
-    constructions: emptyStatus(),
     walkthroughs: emptyStatus(),
-    comprehension: emptyStatus(),
-    particles: emptyStatus(),
     grammar: emptyStatus(),
   };
   sentences.forEach((sentence, index) => {
@@ -117,12 +110,6 @@ export async function planBookAssistExtras(bookId: string): Promise<BookExtrasPl
       if (older) kinds.walkthroughs.outdated.push(sentence.handle);
     }
 
-    const check = analysis?.comprehensionCheck;
-    mark('comprehension', check ? truncate(check.options[check.correctIndex] ?? 'meaning check') : null);
-
-    const particles = analysis?.particleChecks;
-    mark('particles', particles ? (particles.length === 0 ? 'checked, no particle questions' : `${particles.length} question${particles.length === 1 ? '' : 's'}`) : null);
-
     const linked = grammarCounts.get(sentence.id) ?? 0;
     const checked = linked > 0 || extraRows[index]?.grammarChecked;
     // Sentences looked at before connectives were requested: flagged older-format so a re-check can add just those links.
@@ -137,11 +124,6 @@ export async function planBookAssistExtras(bookId: string): Promise<BookExtrasPl
     else if (draft && chunksMatchSource(draft.map((chunk) => chunk.japanese), sentence.japanese)) {
       mark('structure', `draft: ${truncate(draft.map((c) => c.japanese).join(' / '))}`);
     } else mark('structure', null);
-
-    const constructionDraft = chapter?.constructionDrafts?.[sentence.id];
-    const layers = validLayersFor(sentence.japanese, constructionDraft);
-    if (layers.length > 0) mark('constructions', `${layers.length} layer${layers.length === 1 ? '' : 's'}`);
-    else mark('constructions', constructionChecked(sentence.japanese, constructionDraft) ? 'checked, nothing to build' : null);
   });
   return { sentences, kinds };
 }
@@ -179,7 +161,7 @@ export async function saveBookAssistExtras(
     const entry = snapshot.kinds[kind];
     if (!entry) continue;
     const sections = mergeBookExtraReplies(kind, extraReplies);
-    if (!sections.pack && !sections.structure && !sections.comprehension && !sections.particles && !sections.grammar) continue;
+    if (!sections.pack && !sections.structure && !sections.grammar) continue;
 
     const stillMissing = new Set(current.kinds[kind].missing);
     const replace = new Set(entry.replaceHandles);
@@ -206,7 +188,7 @@ export async function saveBookAssistExtras(
         if (!allowedId || allowedId !== id) return undefined;
         return !chapterId || currentHandleById.get(id)?.chapterId === chapterId ? id : undefined;
       });
-    const perChapter = kind === 'structure' || kind === 'constructions' || kind === 'walkthroughs';
+    const perChapter = kind === 'structure' || kind === 'walkthroughs';
     for (const chapterId of perChapter ? chapterIds : [undefined]) {
       let applied: Awaited<ReturnType<typeof applyQuickImportExtras>>;
       try {
@@ -223,45 +205,9 @@ export async function saveBookAssistExtras(
       result.rejections.push(...applied.rejections.filter((r) => chapterIds.length === 1 || !r.reason.startsWith('Unknown sentence handle')));
       result.problems.push(...applied.problems.filter((p) => !p.startsWith('Skipped or partly kept')));
     }
-    if (kind === 'constructions') await markCheckedWithoutLayers(snapshot, extraReplies, allowed, replace, currentHandleById);
     if (kind === 'grammar') await markGrammarChecked(snapshot, sections.grammar ?? '', allowed, currentHandleById);
   }
   return result;
-}
-
-/**
- * The assistant omits sentences with nothing to build, so a finished construction call leaves those with no
- * layers and they would count as "without" forever. Record an empty draft for every sentence a finished call
- * covered that its reply did not mention (and that still has no draft), meaning "looked at, nothing to build".
- */
-async function markCheckedWithoutLayers(
-  snapshot: BookExtrasRunSnapshot,
-  extraReplies: Readonly<Record<string, string>>,
-  allowed: ReadonlyMap<number, string>,
-  replace: ReadonlySet<number>,
-  currentById: ReadonlyMap<string, BookExtraSentence>,
-): Promise<void> {
-  const handles = snapshot.kinds.constructions?.handles ?? [];
-  const tasks = planBookExtraTasks(new Array(snapshot.sentenceIds.length), { constructions: handles });
-  const db = getDb();
-  for (const task of tasks) {
-    const reply = extraReplies[task.id];
-    if (task.kind !== 'constructions' || reply === undefined) continue;
-    const mentioned = new Set([...reply.matchAll(/"S(\d+)"\s*:/g)].map((m) => Number(m[1])));
-    const covered = task.handles ?? handles.filter((h) => h >= task.from && h <= task.to);
-    const byChapter = new Map<string, string[]>();
-    for (const handle of covered) {
-      const id = allowed.get(handle);
-      if (!id || replace.has(handle) || mentioned.has(handle)) continue;
-      const chapterId = currentById.get(id)?.chapterId;
-      if (!chapterId) continue;
-      if ((await db.sentenceExtras.get(id))?.constructionDraft !== undefined) continue;
-      byChapter.set(chapterId, [...(byChapter.get(chapterId) ?? []), id]);
-    }
-    for (const [chapterId, ids] of byChapter) {
-      await saveSentenceExtras(snapshot.bookId, chapterId, ids.map((id) => [id, { constructionDraft: [] }] as const));
-    }
-  }
 }
 
 /**

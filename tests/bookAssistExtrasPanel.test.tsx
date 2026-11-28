@@ -11,13 +11,13 @@ vi.mock('../src/lib/bookAssistExtras', async (original) => ({
 }));
 vi.mock('../src/lib/miningApi', () => ({ getAssistRun: vi.fn(), deleteAssistRun: vi.fn(), startBookExtrasRun: vi.fn(), cancelAssistRun: vi.fn() }));
 const sentences = [{ id: 's1', handle: 1, japanese: '猫です。', translation: 'A cat.', chapterId: 'c' }];
-const snapshot = { bookId: 'b', sentenceIds: ['s1'], kinds: { constructions: { handles: [1], replaceHandles: [] } } };
-const result: Awaited<ReturnType<typeof saveBookAssistExtras>> = { saved: { constructions: 1 }, keptExisting: {}, problems: [], rejections: [] };
+const snapshot = { bookId: 'b', sentenceIds: ['s1'], kinds: { structure: { handles: [1], replaceHandles: [] } } };
+const result: Awaited<ReturnType<typeof saveBookAssistExtras>> = { saved: { structure: 1 }, keptExisting: {}, problems: [], rejections: [] };
 beforeEach(() => {
   vi.resetAllMocks(); localStorage.clear();
   vi.mocked(planBookAssistExtras).mockResolvedValue({ sentences, kinds: Object.fromEntries(BOOK_EXTRA_KINDS.map((kind) => [kind, { missing: [1], existing: [], outdated: [] }])) as never });
   vi.mocked(getAssistRun).mockResolvedValue({ status: 'done', progress: '', segmentsDone: 0, segmentsTotal: 0, log: [], updatedAt: 1,
-    selection: { constructions: [1] }, sentenceCount: 1, bookSentences: sentences, extraReplies: { 'constructions:1-1': '{"constructions":{}}' } });
+    selection: { structure: [1] }, sentenceCount: 1, bookSentences: sentences, extraReplies: { 'structure:1-1': '' } });
   vi.mocked(saveBookAssistExtras).mockResolvedValue(result);
 });
 function open() {

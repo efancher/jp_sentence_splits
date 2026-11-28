@@ -162,7 +162,7 @@ describe('grammar extra prompt and reply check', () => {
   });
 
   it('only shows the pattern section for the grammar extra', () => {
-    const [task] = planBookExtraTasks(sentences, { particles: [1, 2] });
+    const [task] = planBookExtraTasks(sentences, { structure: [1, 2] });
     expect(buildExtraPrompt(task!, sentences, [], { grammarPatterns: [] })).not.toContain('known patterns');
   });
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { resetDbForTests } from '../src/db/database';
-import { commitSeriesEpisodeImport, getDb, setSentenceComprehensionCheck } from '../src/db/repository';
+import { commitSeriesEpisodeImport, getDb } from '../src/db/repository';
 import { planBookAssistExtras, saveBookAssistExtras, type BookExtrasRunSnapshot } from '../src/lib/bookAssistExtras';
 import { buildExtraPrompt } from '../src/lib/assistExtras';
 import { planBookExtraTasks } from '../src/lib/bookAssistRun';
@@ -11,19 +11,17 @@ const NOW = '2026-10-12T00:00:00.000Z';
 const LINES = ['昨日は二つ持ってきました。', 'もう一つは紙です。', '便利ですよ。'];
 
 const sentences = (n: number) => Array.from({ length: n }, (_, i) => ({ handle: i + 1, japanese: `文${i + 1}`, translation: `S${i + 1}` }));
-const section = (n: number, correct: string) =>
-  [`=== Sentence ${n} ===`, '1. wrong a', `*2. ${correct}`, '3. wrong b', '4. wrong c'].join('\n');
 
 describe('planBookExtraTasks', () => {
   it('batches selected sentences in book order, gaps included, capped by range size', () => {
-    const tasks = planBookExtraTasks(sentences(10), { walkthroughs: [1, 2, 3, 7, 9, 10], particles: [4, 5, 6] }, 4);
+    const tasks = planBookExtraTasks(sentences(10), { walkthroughs: [1, 2, 3, 7, 9, 10], structure: [4, 5, 6] }, 4);
     expect(tasks.map((t) => [t.kind, t.from, t.to, t.handles])).toEqual([
+      ['structure', 4, 6, undefined],
       ['walkthroughs', 1, 7, [1, 2, 3, 7]],
       ['walkthroughs', 9, 10, undefined],
-      ['particles', 4, 6, undefined],
     ]);
-    expect(tasks[0]!.id).toMatch(/^walkthroughs:1-7~/);
-    expect(tasks[1]!.id).toBe('walkthroughs:9-10');
+    expect(tasks[1]!.id).toMatch(/^walkthroughs:1-7~/);
+    expect(tasks[2]!.id).toBe('walkthroughs:9-10');
   });
 
   it('uses 10-sentence calls for every extra, and never sends walkthroughs in larger calls', () => {
@@ -68,57 +66,6 @@ describe('book extras plan + save', () => {
     );
     ({ bookId } = await commitSeriesEpisodeImport({ seriesId: 'se', seriesTitle: 'S', episodeTitle: 'Ep', sourceId: 'src', sourceDate: NOW, preview }));
     ids = (await planBookAssistExtras(bookId)).sentences.map((s) => s.id);
-  });
-
-  it('marks omitted constructions checked and survives a repeated save', async () => {
-    const snapshot: BookExtrasRunSnapshot = { bookId, sentenceIds: ids,
-      kinds: { constructions: { handles: [1, 2, 3], replaceHandles: [] } } };
-    const replies = { 'constructions:1-3': JSON.stringify({ version: 2, constructions: {} }) };
-    await saveBookAssistExtras(snapshot, replies);
-    await saveBookAssistExtras(snapshot, replies);
-    const plan = await planBookAssistExtras(bookId);
-    expect(plan.kinds.constructions.missing).toEqual([]);
-    expect(plan.kinds.constructions.existing.map((entry) => entry.summary)).toEqual(Array(3).fill('checked, nothing to build'));
-    expect(await getDb().sentenceExtras.count()).toBe(3);
-  });
-
-  it('reports which sentences already have a meaning check', async () => {
-    await setSentenceComprehensionCheck(ids[1]!, { options: ['a', 'keep me', 'b', 'c'], correctIndex: 1, provenance: 'manual', createdAt: NOW });
-    const plan = await planBookAssistExtras(bookId);
-    expect(plan.kinds.comprehension.missing).toEqual([1, 3]);
-    expect(plan.kinds.comprehension.existing).toEqual([{ handle: 2, summary: 'keep me' }]);
-  });
-
-  it('saves only missing sentences by default and replaces an existing one only when approved', async () => {
-    await setSentenceComprehensionCheck(ids[1]!, { options: ['a', 'old', 'b', 'c'], correctIndex: 1, provenance: 'manual', createdAt: NOW });
-    await setSentenceComprehensionCheck(ids[2]!, { options: ['a', 'old3', 'b', 'c'], correctIndex: 1, provenance: 'manual', createdAt: NOW });
-    const replies = { 'comprehension:1-3': [section(1, 'new one'), section(2, 'new two'), section(3, 'new three')].join('\n\n') };
-    const snapshot: BookExtrasRunSnapshot = {
-      bookId,
-      sentenceIds: ids,
-      kinds: { comprehension: { handles: [1, 2, 3], replaceHandles: [2] } },
-    };
-    const result = await saveBookAssistExtras(snapshot, replies);
-    expect(result.saved.comprehension).toBe(2);
-
-    const correct = async (index: number) => {
-      const check = (await getDb().analyses.get(ids[index]!))!.comprehensionCheck!;
-      return check.options[check.correctIndex];
-    };
-    expect(await correct(0)).toBe('new one');
-    expect(await correct(1)).toBe('new two');
-    // Sentence 3 had a check but was not approved for replacement: kept even though it was sent.
-    expect(await correct(2)).toBe('old3');
-    expect(result.keptExisting.comprehension).toBe(1);
-  });
-
-  it('keeps a check that appeared while the run was going', async () => {
-    const snapshot: BookExtrasRunSnapshot = { bookId, sentenceIds: ids, kinds: { comprehension: { handles: [1], replaceHandles: [] } } };
-    await setSentenceComprehensionCheck(ids[0]!, { options: ['a', 'worker made me', 'b', 'c'], correctIndex: 1, provenance: 'ai_suggested', createdAt: NOW });
-    const result = await saveBookAssistExtras(snapshot, { 'comprehension:1-1': section(1, 'late arrival') });
-    expect(result.saved.comprehension ?? 0).toBe(0);
-    const check = (await getDb().analyses.get(ids[0]!))!.comprehensionCheck!;
-    expect(check.options[check.correctIndex]).toBe('worker made me');
   });
 
   it('saves walkthroughs onto the right chapter and leaves unselected sentences alone', async () => {

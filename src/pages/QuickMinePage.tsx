@@ -180,11 +180,8 @@ type Stage = 'idle' | 'starting' | 'combine' | 'review' | 'commit';
 
 const EXTRA_OPTION_LABELS: { key: keyof CombinedPromptOptions; label: string }[] = [
   { key: 'targets', label: 'Focus targets' },
-  { key: 'constructions', label: 'Phrase constructions' },
   { key: 'walkthroughs', label: 'Sentence walkthroughs (how the parts make the meaning)' },
   { key: 'structure', label: 'Chunk structure' },
-  { key: 'comprehension', label: 'Comprehension checks' },
-  { key: 'particles', label: 'Particle questions' },
 ];
 const LONG_TRANSCRIPT_FRAGMENTS = 80;
 
@@ -243,7 +240,7 @@ export function QuickMinePage() {
   const [rows, setRows] = useState<QuickRow[]>([]);
   const [promptOptions, setPromptOptions] = useState<Required<CombinedPromptOptions>>({
     targets: true,
-    constructions: true,
+    constructions: false,
     walkthroughs: true,
     structure: false,
     comprehension: false,

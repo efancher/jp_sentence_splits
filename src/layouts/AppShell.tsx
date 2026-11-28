@@ -9,7 +9,6 @@ import { SlowPageBanner } from '../components/SlowPageBanner';
 import { SyncStatusBadge } from '../components/SyncStatusBadge';
 import { expireStalePlannerSessions } from '../db/repository';
 import { useActiveSession } from '../hooks/useActiveSession';
-import { autoGenerateMeaningChecks } from '../lib/meaningCheckAutogen';
 import { summarizePageTimings, summarizeStepRuns, trackPageLoad } from '../lib/pageTiming';
 import { loadWordFrequency } from '../lib/wordFrequency';
 import { registerReportContext } from '../lib/reportContext';
@@ -62,16 +61,6 @@ export function AppShell() {
   useEffect(() => {
     const timer = window.setTimeout(() => void loadWordFrequency(), 3000);
     return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    const run = () => void autoGenerateMeaningChecks().catch(() => undefined);
-    const first = window.setTimeout(run, 15 * 1000);
-    const timer = window.setInterval(run, 3 * 60 * 1000);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-    };
   }, []);
 
   useEffect(() => {

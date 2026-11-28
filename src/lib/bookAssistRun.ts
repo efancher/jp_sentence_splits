@@ -1,6 +1,6 @@
 /**
- * Box-side assistant run for an EXISTING book's extras (structure, constructions,
- * walkthroughs, comprehension, particles). Pure and node-safe like `assistRun.ts`:
+ * Box-side assistant run for an EXISTING book's extras (structure, walkthroughs,
+ * grammar links; meaning checks, particle questions and phrase construction were removed 2026-11-28). Pure and node-safe like `assistRun.ts`:
  * the browser decides which sentences each extra covers, the runner just works
  * through them and saves every finished piece so a stopped run resumes.
  *
@@ -20,7 +20,7 @@ import { singleExtraBlock, type CombinedReplySections, type ExtraKind } from './
 import { logPatch, parallelProgress, type AssistBackend, type AssistRunState } from './assistRun';
 import type { GrammarPatternRef } from './grammarLinkReply';
 
-export const BOOK_EXTRA_KINDS = ['structure', 'constructions', 'walkthroughs', 'comprehension', 'particles', 'grammar'] as const;
+export const BOOK_EXTRA_KINDS = ['structure', 'walkthroughs', 'grammar'] as const;
 export type BookExtraKind = (typeof BOOK_EXTRA_KINDS)[number];
 
 /** Handles (1-based book positions) each extra should be generated for. */

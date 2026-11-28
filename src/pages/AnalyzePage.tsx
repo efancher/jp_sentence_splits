@@ -5,7 +5,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ROLE_PRESET_GROUPS, ROLE_PRESETS } from '../appConfig';
 import { ChapterReader } from '../components/ChapterReader';
 import { ChunkPuzzleStrip } from '../components/ChunkPuzzleStrip';
-import { ComprehensionCheckPicker } from '../components/ComprehensionCheckPicker';
 import { LockedSentenceNotice, SequentialStudyPanel } from '../components/SequentialStudyPanel';
 import { GrammarPicker } from '../components/GrammarPicker';
 import { buildSentenceTokens } from '../components/KaraokeSentenceText';
@@ -785,8 +784,6 @@ export function AnalyzePage() {
           literalEnglish: chunk.literalEnglish,
         }))}
       />
-
-      <ComprehensionCheckPicker sentenceId={sentenceId} />
 
       <section className="panel stack">
         <h3 style={{ margin: 0 }}>Chunk entry</h3>

@@ -111,10 +111,10 @@ function withDefaults(options: CombinedPromptOptions): Required<CombinedPromptOp
   return {
     targets: options.targets ?? true,
     structure: options.structure ?? true,
-    constructions: options.constructions ?? true,
+    constructions: options.constructions ?? false,
     walkthroughs: options.walkthroughs ?? true,
-    comprehension: options.comprehension ?? true,
-    particles: options.particles ?? true,
+    comprehension: options.comprehension ?? false,
+    particles: options.particles ?? false,
     grammar: options.grammar ?? false,
   };
 }

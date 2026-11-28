@@ -16,7 +16,7 @@ const segs = [{ text: 'こんにちは', startMs: 0, endMs: 2000, isAuto: true, 
 describe('formatCombinedPromptForAI', () => {
   it('asks for every part and a downloadable file by default', () => {
     const prompt = formatCombinedPromptForAI(segs);
-    for (const heading of ['SENTENCES', 'EPISODE PACK', 'STRUCTURE', 'COMPREHENSION', 'PARTICLES']) {
+    for (const heading of ['SENTENCES', 'EPISODE PACK', 'STRUCTURE']) {
       expect(prompt).toContain(`=== ${heading} ===`);
     }
     expect(prompt).toContain(COMBINED_REPLY_FILENAME);
@@ -34,6 +34,12 @@ describe('formatCombinedPromptForAI', () => {
     });
     expect(prompt).toContain('=== SENTENCES ===');
     expect(prompt).not.toContain('=== EPISODE PACK ===');
+    expect(prompt).not.toContain('=== PARTICLES ===');
+  });
+
+  it('no longer asks for meaning checks, particle questions or phrase constructions by default', () => {
+    const prompt = formatCombinedPromptForAI(segs);
+    expect(prompt).not.toContain('=== COMPREHENSION ===');
     expect(prompt).not.toContain('=== PARTICLES ===');
   });
 });

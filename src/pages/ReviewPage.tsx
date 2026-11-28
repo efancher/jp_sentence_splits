@@ -966,9 +966,6 @@ export function ReviewPage() {
     const comprehensionCheckBySentenceId = new Map<string, ComprehensionCheck>();
     const chunksBySentenceId = new Map<string, AnalysisChunk[]>();
     analysesForScope.forEach((analysis, index) => {
-      if (analysis?.comprehensionCheck) {
-        comprehensionCheckBySentenceId.set(sentenceIds[index]!, analysis.comprehensionCheck);
-      }
       if (analysis?.chunks.length) {
         chunksBySentenceId.set(sentenceIds[index]!, analysis.chunks);
       }

@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { Snackbar } from '../components/Snackbar';
@@ -24,18 +24,10 @@ import { BookClipBoundaryRefine } from '../components/BookClipBoundaryRefine';
 import { BookSharingPanel } from '../components/BookSharingPanel';
 import { ReadyToPickUpPanel } from '../components/ReadyToPickUpPanel';
 import { SequentialStudyPanel } from '../components/SequentialStudyPanel';
-import { BookComprehensionCheckBatch } from '../components/BookComprehensionCheckBatch';
 import { BookChunkingBatch } from '../components/BookChunkingBatch';
 import { BookWalkthroughBatch } from '../components/BookWalkthroughBatch';
-import { BookParticleCheckBatch } from '../components/BookParticleCheckBatch';
 import { BookAssistExtras } from '../components/BookAssistExtras';
 import { BookWordGlosses } from '../components/BookWordGlosses';
-import {
-  autoGenerateMeaningChecks,
-  findMeaningBankCandidates,
-  getMeaningJob,
-  subscribeMeaningJob,
-} from '../lib/meaningCheckAutogen';
 import {
   assignBookSentencesToChapter,
   createBookChapter,
@@ -340,32 +332,6 @@ export function BookDetailPage() {
   } | null>(null);
   const [alignmentJobId, setAlignmentJobId] = useState<string | null>(null);
   const [alignmentStatus, setAlignmentStatus] = useState<AlignmentBackfillStatus | null>(null);
-  const meaningRefreshCount = useLiveQuery(
-    async () =>
-      bookId
-        ? (await findMeaningBankCandidates({ mode: 'refresh', limit: 100000, bookId })).length
-        : 0,
-    [bookId],
-  );
-  // Module-level job: keeps running (and reporting) when the user leaves this page.
-  const meaningJob = useSyncExternalStore(subscribeMeaningJob, getMeaningJob);
-  const refreshJob =
-    meaningJob && meaningJob.mode === 'refresh' && meaningJob.bookId === bookId ? meaningJob : null;
-  const meaningRefreshBusy = meaningJob?.running === true;
-  const meaningRefreshStatus = refreshJob
-    ? refreshJob.running
-      ? `Regenerating… ${refreshJob.attempted}/${refreshJob.total} done, ${refreshJob.saved} updated. Keeps going if you leave this page; stops if you close the app.`
-      : refreshJob.unavailableReason
-        ? `${refreshJob.unavailableReason} Updated ${refreshJob.saved}. Use the "Meaning choices: bulk generate" panel below for the copy/paste route.`
-        : `Updated ${refreshJob.saved} of ${refreshJob.attempted}.`
-    : null;
-
-  function handleRefreshMeaningChoices() {
-    const total = meaningRefreshCount ?? 0;
-    if (total === 0 || meaningRefreshBusy) return;
-    void autoGenerateMeaningChecks({ mode: 'refresh', bookId, limit: total, ignoreBackoff: true });
-  }
-
   useEffect(() => {
     if (!bookId) return;
     void touchBookOpened(bookId);
@@ -791,21 +757,6 @@ export function BookDetailPage() {
             >
               Precompute word audio alignment
             </button>
-            <button
-              type="button"
-              className="secondary"
-              onClick={handleRefreshMeaningChoices}
-              disabled={meaningRefreshBusy || !meaningRefreshCount}
-              title="Rewrites the wrong answers on this book's AI-written meaning questions so they swap the key word (e.g. hobbies → travel), not just the grammar. Hand-written ones are skipped."
-            >
-              Regenerate meaning choices
-              {meaningRefreshCount ? ` (${meaningRefreshCount})` : ''}
-            </button>
-            {meaningRefreshStatus ? (
-              <span className="muted" style={{ fontSize: '0.85rem' }}>
-                {meaningRefreshStatus}
-              </span>
-            ) : null}
             {alignmentStatus ? (
               <span
                 className="muted"
@@ -825,16 +776,8 @@ export function BookDetailPage() {
         </section>
         <BookAssistExtras bookId={bookId} />
         <BookWordGlosses bookId={bookId} />
-        <BookComprehensionCheckBatch
-          bookId={bookId}
-          chapters={(data.book.chapters ?? [])
-            .slice()
-            .sort((a, b) => a.position - b.position)
-            .map((chapter) => ({ id: chapter.id, title: chapter.title }))}
-        />
         <BookChunkingBatch bookId={bookId} />
         <BookWalkthroughBatch bookId={bookId} />
-        <BookParticleCheckBatch bookId={bookId} />
         {data.book.suspendedAt ? (
           <p className="muted" style={{ margin: 0 }}>
             Suspended — this book produces no new session work and its review

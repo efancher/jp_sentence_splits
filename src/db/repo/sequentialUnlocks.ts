@@ -6,17 +6,14 @@
 // down, never up).
 // ---------------------------------------------------------------------------
 
-import type { BookSentence, Review, SentenceAnalysis } from '../../domain/types';
-import { getMeaningBank } from '../../lib/meaningChoices';
+import type { BookSentence, Review } from '../../domain/types';
 import { computeSequentialStatus, type SequentialBookStatus } from '../../lib/sequentialStudy';
 import { isSequentialStudyMode } from '../../lib/sentenceLed';
 import { getDb, readSettings } from '../database';
 import { updateSettings } from './settingsWrites';
 import {
-  plannerPassActive,
   plannerShared,
   readAllStudyItemsForPass,
-  readUsableCheckSentenceIdsForPass,
   reviewsForStudyItems,
   rowCount,
   traceStep,
@@ -35,11 +32,8 @@ export async function getSequentialBookStatus(
   const db = getDb();
   const memberships = knownMemberships ?? (await db.bookSentences.where('bookId').equals(bookId).toArray());
   const sentenceIds = memberships.map((item) => item.sentenceId);
-  const [settings, analyses, events, studyItems] = await Promise.all([
+  const [settings, events, studyItems] = await Promise.all([
     readSettings(),
-    plannerPassActive()
-      ? Promise.resolve([] as Array<SentenceAnalysis | undefined>)
-      : traceStep('sequential: analyses.bulkGet', () => db.analyses.bulkGet(sentenceIds), rowCount),
     traceStep('sequential: book events', () => listSentenceLearningEvents(bookId), rowCount),
     traceStep('sequential: reading_in_context items', () =>
       plannerShared('readingInContextItems', ['studyItems'], async () =>
@@ -64,18 +58,14 @@ export async function getSequentialBookStatus(
   const walked = new Set(
     events.filter((event) => event.action === 'walkthrough_completed').map((event) => event.sentenceId),
   );
-  // Planner passes ask this for every book; the stored list of usable checks replaces reading each analysis.
-  const usableChecks = plannerPassActive()
-    ? await traceStep('sequential: usable checks', () => readUsableCheckSentenceIdsForPass(), (ids) => ids.size)
-    : null;
   return computeSequentialStatus(
-    memberships.map((membership, index) => {
+    memberships.map((membership) => {
       const item = itemBySentence.get(membership.sentenceId);
-      const bank = usableChecks ? null : getMeaningBank(analyses[index]?.comprehensionCheck);
       return {
         sentenceId: membership.sentenceId,
         position: membership.position,
-        hasUsableCheck: usableChecks ? usableChecks.has(membership.sentenceId) : (bank?.distractors.length ?? 0) > 0,
+        // Meaning checks were removed (2026-11-28), so no sentence is gated on one.
+        hasUsableCheck: false,
         reviews: item ? (reviewsByItem.get(item.id) ?? []) : [],
         // Sentences already worked on before the mode was enabled stay open.
         introduced: membership.status !== 'unstarted' || walked.has(membership.sentenceId),
