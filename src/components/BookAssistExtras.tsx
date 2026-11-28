@@ -1,3 +1,4 @@
+import { withDbReopenOnStale } from '../db/database';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
@@ -93,7 +94,7 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
       if (Object.keys(fresh).length === 0) return true;
       savingRef.current = true;
       try {
-        const result = await saveBookAssistExtras(snap, fresh);
+        const result = await withDbReopenOnStale(() => saveBookAssistExtras(snap, fresh));
         if (result.problems.length > 0 || result.rejections.length > 0) {
           setMessage(formatSaved(result));
           return false;

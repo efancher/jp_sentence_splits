@@ -1,3 +1,4 @@
+import { withDbReopenOnStale } from '../db/database';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -34,7 +35,7 @@ export function BookWordGlosses({ bookId }: { bookId: string }) {
       if (applyingRef.current || count === appliedCountRef.current) return;
       applyingRef.current = true;
       try {
-        await applyBookGlossReplies(bookId, replies);
+        await withDbReopenOnStale(() => applyBookGlossReplies(bookId, replies));
         appliedCountRef.current = count;
       } catch (error) {
         setStatus(error instanceof Error ? error.message : 'Could not save the glosses.');

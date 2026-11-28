@@ -792,6 +792,29 @@ export function getDb(): GlossbookDatabase {
   return dbInstance;
 }
 
+/**
+ * iOS Safari can leave IndexedDB connections unusable after the app has been in the
+ * background ("Attempt to get records from database without an in-progress transaction",
+ * an UnknownError). Reopening the connection fixes it.
+ */
+export function isStaleIdbConnectionError(error: unknown): boolean {
+  const text = `${(error as { name?: string } | null)?.name ?? ''} ${error instanceof Error ? error.message : String(error)}`;
+  return /without an in-progress transaction|UnknownError/i.test(text);
+}
+
+/** Run `work`; if the connection went stale while the app was backgrounded, reopen it and retry once. */
+export async function withDbReopenOnStale<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!isStaleIdbConnectionError(error)) throw error;
+    const db = getDb();
+    db.close();
+    await db.open();
+    return work();
+  }
+}
+
 /** Test helper: true once a test has actually called getDb()/resetDbForTests(). */
 export function hasDbInstanceForTests(): boolean {
   return dbInstance !== null;
