@@ -6,6 +6,8 @@ import {
 } from '../db/repository';
 import { runPool } from './assistChunks';
 import { glossWordsViaAssist } from './assistGlosses';
+import type { BookGlossSentence } from './bookGlossRun';
+import { parseGlosses } from './glossPrompt';
 import { isGlossOnlySuggestion } from './vocabularySuggestions';
 
 /**
@@ -93,6 +95,49 @@ export async function fillSentenceGlosses(
 export async function countBookSentencesNeedingGloss(bookId: string): Promise<number> {
   const { sentences, savedMeanings } = await getBookSentencesForGlossing(bookId);
   return sentences.filter((sentence) => suggestionsNeedingGloss(sentence.vocabularySuggestions, savedMeanings).length > 0).length;
+}
+
+/** The sentences (with the words to gloss) a box-side gloss run should work through. */
+export async function planBookGlossRun(bookId: string): Promise<BookGlossSentence[]> {
+  const { sentences, savedMeanings } = await getBookSentencesForGlossing(bookId);
+  return sentences.flatMap((sentence) => {
+    const needing = suggestionsNeedingGloss(sentence.vocabularySuggestions, savedMeanings);
+    if (needing.length === 0) return [];
+    return [
+      {
+        id: sentence.id,
+        japanese: sentence.japanese,
+        words: needing.map((item) => ({ expression: item.expression, reading: item.reading, surface: item.surface })),
+      },
+    ];
+  });
+}
+
+/**
+ * Save the glosses from a box-side run's finished replies (sentence id → raw reply). Only fills
+ * words that still have no gloss, so applying the same replies again is harmless. Returns how
+ * many sentences gained a gloss.
+ */
+export async function applyBookGlossReplies(bookId: string, replies: Readonly<Record<string, string>>): Promise<number> {
+  const ids = new Set(Object.keys(replies));
+  if (ids.size === 0) return 0;
+  const { sentences, savedMeanings } = await getBookSentencesForGlossing(bookId);
+  const updates: Array<{ sentenceId: string; suggestions: VocabularySuggestion[] }> = [];
+  for (const sentence of sentences) {
+    if (!ids.has(sentence.id)) continue;
+    const needing = suggestionsNeedingGloss(sentence.vocabularySuggestions, savedMeanings);
+    if (needing.length === 0) continue;
+    const glosses = parseGlosses(replies[sentence.id]!, needing);
+    if (glosses.length === 0) continue;
+    const next = applyGlosses(sentence.vocabularySuggestions, glosses);
+    if (next.some((item, index) => item !== sentence.vocabularySuggestions[index])) {
+      updates.push({ sentenceId: sentence.id, suggestions: next });
+    }
+  }
+  for (let at = 0; at < updates.length; at += GLOSS_SAVE_BATCH) {
+    await updateSentenceVocabularySuggestionsBatch(updates.slice(at, at + GLOSS_SAVE_BATCH));
+  }
+  return updates.length;
 }
 
 /** Sentences saved per write: one local transaction and one sync pass per group, not per sentence. */

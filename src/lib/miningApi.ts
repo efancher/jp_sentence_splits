@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { YOUTUBE_MINING_API_BASE } from '../appConfig';
 import type { AssistBackend } from './assistRun';
+import type { BookGlossSentence } from './bookGlossRun';
 import type { CombinedPromptOptions } from './combinedImportPrompt';
 import type { GrammarPatternRef } from './grammarLinkReply';
 import { miningFetch } from './miningDiagnostics';
@@ -1005,6 +1006,21 @@ export async function startBookExtrasRun(input: {
   /** The learner's linkable grammar patterns; only read when `selection` asks for the grammar extra. */
   grammarPatterns?: GrammarPatternRef[];
   backend?: AssistBackend;
+  concurrency?: number;
+}): Promise<AssistRunStatus> {
+  const response = await miningFetch(`${API_BASE}/assist-runs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(`Failed to start assistant: ${await readErrorDetail(response)}`);
+  return assistRunSchema.parse(await response.json());
+}
+
+/** Start (or resume) a word-gloss run over an existing book's sentences (`POST /assist-runs`, gloss mode). */
+export async function startBookGlossRun(input: {
+  runId: string;
+  glossSentences: BookGlossSentence[];
   concurrency?: number;
 }): Promise<AssistRunStatus> {
   const response = await miningFetch(`${API_BASE}/assist-runs`, {

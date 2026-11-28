@@ -620,9 +620,13 @@ queued behind writes; read `stepRuns` from the next auto-report.
    Reader (focused sentence, once per page load), `VocabularyReviewPage` and the picker's
    "Suggest (AI)" button call the box assistant (`src/lib/assistGlosses.ts`), fail-open when
    it is unreachable. The book page also has a **Word glosses** panel (`BookWordGlosses`,
-   `fillBookGlosses` in `src/lib/sentenceGlossFill.ts`) that glosses every sentence still
-   lacking glosses, one assistant call per sentence at the saved Agents concurrency, saving as
-   it goes (Stop keeps the work; rerun resumes). The same pass also starts in the background after every mined/podcast/NHK import commit (`ShadowingPreviewCard`), fail-open. The `vocab-assist` function was deleted from the repo but may still be
+   `planBookGlossRun`/`applyBookGlossReplies` in `src/lib/sentenceGlossFill.ts`) that glosses
+   every sentence still lacking glosses, one assistant call per sentence at the saved Agents
+   concurrency. Since 2026-11-28 the panel's run is a box-side `/assist-runs` job
+   (`glossSentences` mode, `src/lib/bookGlossRun.ts`, run id `book-glosses-<bookId>`), so it
+   keeps going when the page closes or the app is backgrounded; the panel polls, applies
+   finished replies on return, and Stop keeps the work. The in-browser `fillBookGlosses`
+   still serves the post-import pass. The same pass also starts in the background after every mined/podcast/NHK import commit (`ShadowingPreviewCard`), fail-open. The `vocab-assist` function was deleted from the repo but may still be
    deployed on Supabase (`supabase functions delete vocab-assist`).
 
 

@@ -16,6 +16,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { runBookExtrasPipeline, type BookAssistRunSpec } from '../src/lib/bookAssistRun';
+import { runBookGlossPipeline, type BookGlossRunSpec } from '../src/lib/bookGlossRun';
 import {
   emptyAssistRunState,
   logPatch,
@@ -160,7 +161,7 @@ async function runAssistCall(
 }
 
 async function main(): Promise<void> {
-  const spec = JSON.parse(readFileSync(join(dir!, 'spec.json'), 'utf8')) as AssistRunSpec & Partial<BookAssistRunSpec>;
+  const spec = JSON.parse(readFileSync(join(dir!, 'spec.json'), 'utf8')) as AssistRunSpec & Partial<BookAssistRunSpec> & Partial<BookGlossRunSpec>;
   let state = emptyAssistRunState();
   try {
     state = {
@@ -173,7 +174,15 @@ async function main(): Promise<void> {
   liveState = state;
   try {
     const run = (prompt: string, label?: string) => runAssist(prompt, spec.backend ?? 'auto', `${basename(dir!)}: ${label ?? 'call'}`);
-    if (spec.sentences && spec.selection) {
+    if (spec.glossSentences) {
+      await runBookGlossPipeline({
+        spec: { glossSentences: spec.glossSentences, concurrency: spec.concurrency },
+        state,
+        run,
+        save: saveState,
+        isCancelled: () => cancelled,
+      });
+    } else if (spec.sentences && spec.selection) {
       await runBookExtrasPipeline({
         spec: { sentences: spec.sentences, selection: spec.selection, grammarPatterns: spec.grammarPatterns },
         state,

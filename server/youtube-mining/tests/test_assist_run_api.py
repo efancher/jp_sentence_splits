@@ -171,3 +171,18 @@ def test_book_extras_run_keeps_the_grammar_pattern_list_in_the_spec(client: Test
 def test_run_needs_a_transcript_or_book_sentences(client: TestClient) -> None:
     assert client.post("/assist-runs", json={"runId": "x"}).status_code == 422
     assert client.post("/assist-runs", json={**BOOK_BODY, "selection": {}}).status_code == 422
+
+
+def test_gloss_run_stores_spec_and_returns_replies(client: TestClient, tmp_path: Path) -> None:
+    body = {
+        "runId": "book-glosses-b1",
+        "glossSentences": [{"id": "s1", "japanese": "猫が好き。", "words": [{"expression": "猫"}]}],
+    }
+    assert client.post("/assist-runs", json=body).json()["status"] == "running"
+    run_dir = tmp_path / "assist-runs" / "book-glosses-b1"
+    assert json.loads((run_dir / "spec.json").read_text())["glossSentences"][0]["id"] == "s1"
+    state = json.loads((run_dir / "state.json").read_text())
+    state["extraReplies"] = {"s1": "[]"}
+    (run_dir / "state.json").write_text(json.dumps(state))
+    assert client.get("/assist-runs/book-glosses-b1").json()["extraReplies"] == {"s1": "[]"}
+    assert client.post("/assist-runs", json={"runId": "book-glosses-b2", "glossSentences": []}).status_code == 422

@@ -111,4 +111,20 @@ describe('book-wide gloss fill', () => {
     expect(written).toBe(1);
     expect((await db.sentences.get('s1'))!.vocabularySuggestions[0]!.english).toBe('kind');
   });
+
+  it('plans only sentences that still need glosses, with the words to ask for (box-side run)', async () => {
+    const { planBookGlossRun } = await import('../src/lib/sentenceGlossFill');
+    const plan = await planBookGlossRun('b1');
+    expect(plan.map((item) => item.id)).toEqual(['s1', 's3']);
+    expect(plan[1]!.words.map((word) => word.expression)).toEqual(['実', 'いろいろ']);
+  });
+
+  it('applies box-side replies idempotently and ignores malformed ones', async () => {
+    const { applyBookGlossReplies } = await import('../src/lib/sentenceGlossFill');
+    const replies = { s1: '[{"expression":"種類","meaning":"kind"}]', s3: 'not json' };
+    expect(await applyBookGlossReplies('b1', replies)).toBe(1);
+    expect(await applyBookGlossReplies('b1', replies)).toBe(0);
+    expect((await getDb().sentences.get('s1'))!.vocabularySuggestions[0]!.english).toBe('kind');
+    expect(await countBookSentencesNeedingGloss('b1')).toBe(1);
+  });
 });

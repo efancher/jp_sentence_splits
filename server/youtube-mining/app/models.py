@@ -542,10 +542,16 @@ class AssistRunRequest(BaseModel):
     selection: dict[str, list[int]] | None = None
     # Book-extras grammar kind: the learner's linkable patterns ({id, name, template?, aliases?}), shown to the assistant.
     grammarPatterns: list[dict] | None = None
+    # Word-gloss mode (existing book): sentences ({id, japanese, words:[{expression, reading?, surface?}]})
+    # still lacking glosses; one assistant call each. Replies come back in `extraReplies` keyed by id.
+    glossSentences: list[dict] | None = None
 
     @model_validator(mode="after")
     def _needs_input(self):
-        if self.sentences is not None:
+        if self.glossSentences is not None:
+            if not self.glossSentences:
+                raise ValueError("glossSentences must not be empty")
+        elif self.sentences is not None:
             if not self.selection:
                 raise ValueError("selection is required with sentences")
         elif not self.transcript:
