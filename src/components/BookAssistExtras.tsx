@@ -336,6 +336,16 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
           </div>
         ) : null}
 
+        {run && !snapshot ? (
+          <div className="row" style={{ flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+            <span className="muted">Server run: {run.status}.</span>
+            {run.status === 'running' ? (
+              <button type="button" onClick={() => void cancelAssistRun(runIdFor(bookId))}>Stop</button>
+            ) : null}
+            <button type="button" disabled={busy} onClick={() => void discard()}>Discard server run</button>
+          </div>
+        ) : null}
+
         {!active && !plan ? <div className="muted">Loading…</div> : null}
         {!active && plan ? (
           <>
