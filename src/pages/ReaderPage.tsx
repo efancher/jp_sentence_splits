@@ -336,9 +336,12 @@ export function ReaderPage() {
       ),
     ),
   ].join('\n');
+  // The five-table strength scan is only shading, and on a slow device it can take 15s+ while holding
+  // IndexedDB; the clip audio a walkthrough needs is read first (`audioLoaded`, declared below).
+  const [audioLoaded, setAudioLoaded] = useState(false);
   const strengthKnown = useLiveQuery(
-    () => (strengthExpressionsKey ? getStrengthKnownExpressions(strengthExpressionsKey.split('\n')) : undefined),
-    [strengthExpressionsKey],
+    () => (strengthExpressionsKey && audioLoaded ? getStrengthKnownExpressions(strengthExpressionsKey.split('\n')) : undefined),
+    [strengthExpressionsKey, audioLoaded],
   );
   const data = useMemo(() => {
     if (!loadedData || !strengthKnown || strengthKnown.size === 0) return loadedData;
@@ -371,6 +374,9 @@ export function ReaderPage() {
       }
     }, [audioSentenceKey]);
   const audioRows = loadedAudioRows ?? NO_AUDIO_ROWS;
+  useEffect(() => {
+    if (loadedAudioRows) setAudioLoaded(true);
+  }, [loadedAudioRows]);
 
   const openedLessonRef = useRef<string | undefined>(undefined);
   useEffect(() => {
