@@ -58,7 +58,9 @@ export async function planBookAssistExtras(bookId: string): Promise<BookExtrasPl
     db.bookSentences.where('bookId').equals(bookId).sortBy('position'),
   ]);
   const seen = new Set<string>();
-  const unique = memberships.filter((m) => m.chapterId && !seen.has(m.sentenceId) && seen.add(m.sentenceId));
+  // Memberships pointing at a chapter the book no longer has can't take chapter-scoped extras (saving would throw "Chapter not found").
+  const knownChapterIds = new Set((book?.chapters ?? []).map((c) => c.id));
+  const unique = memberships.filter((m) => m.chapterId && knownChapterIds.has(m.chapterId) && !seen.has(m.sentenceId) && seen.add(m.sentenceId));
   const rows = await db.sentences.bulkGet(unique.map((m) => m.sentenceId));
   const sentences: BookExtraSentence[] = [];
   unique.forEach((m, i) => {
@@ -206,9 +208,16 @@ export async function saveBookAssistExtras(
       });
     const perChapter = kind === 'structure' || kind === 'constructions' || kind === 'walkthroughs';
     for (const chapterId of perChapter ? chapterIds : [undefined]) {
-      const applied = await applyQuickImportExtras(snapshot.bookId, chapterId, sections, byNumber(chapterId), {
-        replaceCheckSentenceIds: replaceIds,
-      });
+      let applied: Awaited<ReturnType<typeof applyQuickImportExtras>>;
+      try {
+        applied = await applyQuickImportExtras(snapshot.bookId, chapterId, sections, byNumber(chapterId), {
+          replaceCheckSentenceIds: replaceIds,
+        });
+      } catch (error) {
+        // One bad chapter must not abort saving the rest of the run.
+        result.problems.push(`Could not save ${kind} for one chapter: ${error instanceof Error ? error.message : String(error)}`);
+        continue;
+      }
       result.saved[kind] = (result.saved[kind] ?? 0) + (kind === 'grammar' ? applied.grammarLinks : applied[kind]);
       // Each per-chapter call sees the other chapters' sentences as unknown handles: that is noise, not a rejection.
       result.rejections.push(...applied.rejections.filter((r) => chapterIds.length === 1 || !r.reason.startsWith('Unknown sentence handle')));
