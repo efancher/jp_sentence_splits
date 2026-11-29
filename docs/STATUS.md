@@ -515,6 +515,10 @@ times each read (`count.memberships`, `count.events`, `count.cardKeys`). The 60 
 (iPhone and Mac Safari, sync idle) are not fully explained: measured steps total ~20 s, so
 read the new per-read steps from the next auto-report. The learning-events read
 (`count.events`, every event for the book) is the remaining suspect.
+`/issues` (2026-11-29): its three chunk-issue sections now share one table read, and the
+"Authoring issues" group hides itself when no stored particle/meaning reports remain. Its
+247 s+ "Loading…" with sync running points at IndexedDB queueing behind sync writes, not
+these loaders; no fix for that yet.
 
 ## Open limitations and follow-ups
 

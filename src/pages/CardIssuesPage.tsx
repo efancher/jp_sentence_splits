@@ -39,9 +39,9 @@ function isOpenReadingFlag(report: ChunkIssueReport): boolean {
   return report.status === 'open' && report.source === 'meaning_checks' && parseReadingFlagNote(report.note) !== null;
 }
 
-async function loadReadingCheckSentences() {
+async function loadReadingCheckSentences(all: ChunkIssueReport[]) {
   const db = getDb();
-  const reports = (await listChunkIssueReports()).filter(isOpenReadingFlag);
+  const reports = all.filter(isOpenReadingFlag);
   const sentenceIds = [...new Set(reports.map((report) => report.sentenceId))];
   const out = [];
   for (const sentenceId of sentenceIds) {
@@ -53,8 +53,8 @@ async function loadReadingCheckSentences() {
   return out;
 }
 
-function ReadingChecksSection() {
-  const items = useLiveQuery(() => loadReadingCheckSentences(), []);
+function ReadingChecksSection({ reports }: { reports: ChunkIssueReport[] }) {
+  const items = useLiveQuery(() => loadReadingCheckSentences(reports), [reports]);
   if (!items || items.length === 0) return null;
   return (
     <section className="panel stack">
@@ -77,9 +77,9 @@ function ReadingChecksSection() {
   );
 }
 
-async function loadAudioAlignmentReports() {
+async function loadAudioAlignmentReports(all: ChunkIssueReport[]) {
   const db = getDb();
-  const reports = (await listChunkIssueReports()).filter(
+  const reports = all.filter(
     (report) => report.source === 'audio_alignment' && report.status === 'open',
   );
   const out = [];
@@ -92,8 +92,8 @@ async function loadAudioAlignmentReports() {
   return out;
 }
 
-function AudioAlignmentSection() {
-  const items = useLiveQuery(() => loadAudioAlignmentReports(), []);
+function AudioAlignmentSection({ reports }: { reports: ChunkIssueReport[] }) {
+  const items = useLiveQuery(() => loadAudioAlignmentReports(reports), [reports]);
   if (!items || items.length === 0) return null;
   return (
     <section className="panel stack">
@@ -117,8 +117,8 @@ function AudioAlignmentSection() {
   );
 }
 
-async function loadChunkIssueGroups(): Promise<ChunkIssueGroup[]> {
-  const reports = (await listChunkIssueReports()).filter(
+async function loadChunkIssueGroups(all: ChunkIssueReport[]): Promise<ChunkIssueGroup[]> {
+  const reports = all.filter(
     (report) => !isOpenReadingFlag(report) && report.source !== 'audio_alignment',
   );
   const groups = new Map<string, ChunkIssueGroup>();
@@ -151,10 +151,13 @@ async function loadChunkIssueGroups(): Promise<ChunkIssueGroup[]> {
   return [...groups.values()].sort((a, b) => b.reports.length - a.reports.length);
 }
 
-function ChunkIssuesSection() {
+function ChunkIssuesSection({ reports }: { reports: ChunkIssueReport[] }) {
   const [showSettled, setShowSettled] = useState(false);
-  const groups = useLiveQuery(() => loadChunkIssueGroups(), []);
+  const groups = useLiveQuery(() => loadChunkIssueGroups(reports), [reports]);
   const visible = groups?.filter((group) => showSettled || group.status === 'open');
+  // Particle checks and meaning choices are no longer generated (2026-11-28), so with no stored
+  // reports left there is nothing to show; old rows still appear here until settled.
+  if (groups && groups.length === 0) return null;
   return (
     <section className="panel stack">
       <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -165,7 +168,7 @@ function ChunkIssuesSection() {
         </label>
       </div>
       <p className="muted" style={{ margin: 0 }}>
-        Flagged by the assistant when importing particle checks / meaning choices, grouped by pattern.
+        Older assistant flags from particle checks / meaning choices (no longer generated), grouped by pattern.
         &ldquo;Not an issue&rdquo; also stops the same pattern being filed on later imports.
       </p>
       {groups === undefined ? (
@@ -220,6 +223,8 @@ function ChunkIssuesSection() {
 export function CardIssuesPage() {
   const [showResolved, setShowResolved] = useState(false);
   const [showResolvedSync, setShowResolvedSync] = useState(false);
+  // One read of the chunk-issue table shared by the three sections (each used to re-read it).
+  const chunkReports = useLiveQuery(() => listChunkIssueReports(), []);
   const items = useLiveQuery(() => listCardIssueReportsWithContext(), []);
   const visible = items?.filter(
     (item) => showResolved || item.report.status === 'open',
@@ -231,9 +236,13 @@ export function CardIssuesPage() {
 
   return (
     <div className="stack">
-      <ReadingChecksSection />
-      <AudioAlignmentSection />
-      <ChunkIssuesSection />
+      {chunkReports ? (
+        <>
+          <ReadingChecksSection reports={chunkReports} />
+          <AudioAlignmentSection reports={chunkReports} />
+          <ChunkIssuesSection reports={chunkReports} />
+        </>
+      ) : null}
       <section className="panel stack">
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0 }}>Sync &amp; analysis issues</h2>
