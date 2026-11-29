@@ -98,7 +98,7 @@ for (const size of WIDTHS) {
         }
         await route.fulfill({ json: readyJob });
       });
-      await page.route('**/youtube-mining/jobs/job-1/commit', async (route) => {
+      await page.route('**/youtube-mining/jobs/job-1/clip-batch', async (route) => {
         commitBody = route.request().postDataJSON();
         const sentences = commitBody!.rows.map((row, index) => ({
           sentenceId: `clip-${index}`,
@@ -116,8 +116,11 @@ for (const size of WIDTHS) {
           audio: { mimeType: 'audio/mp4', durationMs: 2000 },
           audioBase64: 'AAAA',
         }));
-        await route.fulfill({ json: { sentences } });
+        await route.fulfill({ json: { status: 'done', total: sentences.length, done: sentences.length, sentences } });
       });
+      await page.route('**/youtube-mining/jobs/job-1/clips/*/audio', (route) =>
+        route.fulfill({ status: 200, contentType: 'audio/mp4', body: Buffer.from('AAAA') }),
+      );
 
       await startJob(page);
       // The pointer is saved as soon as the job exists so a reload can resume it.

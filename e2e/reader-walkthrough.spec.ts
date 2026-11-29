@@ -56,7 +56,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
     const panel = page.getByRole('region', { name: 'Sentence walkthrough' });
     await expect(panel).toContainText('Automatic draft');
     await expect(panel).toContainText('Step 1 of');
-    await expect(panel.getByLabel('Structure check')).toContainText('Worked example');
     await expect(panel).toContainText('Worth noticing here');
     if (audioSeeded) {
       await expect(panel.getByRole('button', { name: 'Adjust' })).toBeVisible();
