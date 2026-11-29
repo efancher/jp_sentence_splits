@@ -34,6 +34,13 @@ async function device(userId: string): Promise<PgClient> {
   return pg;
 }
 
+type Rows = { data: Array<Record<string, unknown>> | null };
+
+/** Select every row of `table` as the device's user (client is typed `unknown` by the harness). */
+async function selectAll(pg: PgClient, table: string): Promise<Rows> {
+  return (pg.client as { from: (t: string) => { select: (c: string) => Promise<Rows> } }).from(table).select('*');
+}
+
 /** `notifySync` enqueues fire-and-forget; wait until the queue stops growing. */
 async function settleQueue(): Promise<void> {
   let last = -1;
@@ -343,7 +350,7 @@ describe.skipIf(!PG_TESTS_ENABLED)('settings row against real Postgres + RLS', (
     await updateSettings({ theme: 'dark', iPlusOneStrict: false });
     expect(await pushOnce()).toBeUndefined();
 
-    const { data: aRows } = await a.client.from('settings').select('*');
+    const { data: aRows } = await selectAll(a, 'settings');
     expect(aRows).toHaveLength(1);
     const data = aRows![0].data as Record<string, unknown>;
     expect(data.iPlusOneStrict).toBe(false);
@@ -351,7 +358,7 @@ describe.skipIf(!PG_TESTS_ENABLED)('settings row against real Postgres + RLS', (
     expect(aRows![0].id).toBe('settings');
 
     const b = await device(USER_B);
-    const { data: bRows } = await b.client.from('settings').select('*');
+    const { data: bRows } = await selectAll(b, 'settings');
     expect(bRows).toHaveLength(0);
     expect(scalar('select count(*) from settings')).toBe('1');
 
