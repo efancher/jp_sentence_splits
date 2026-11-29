@@ -508,9 +508,13 @@ hits the 60 s give-up files the same sync-issue page report as the banner's "Rep
 page" button (`src/lib/autoSlowReport.ts`), at most once per path per 6 h and 3 a day,
 and not while the app is backgrounded. Book detail's loaders now record per-read step
 timings (`BookDetail.load`, `.sentenceStudyItems`, `.introducedCount`) in the report's
-`stepRuns`. Cause of the iPhone Book detail 60 s+ loads (reports of 2026-11-21 and
-2026-11-27) is not yet established: row counts are small, so suspect live-query re-runs
-queued behind writes; read `stepRuns` from the next auto-report.
+`stepRuns`. Reports of 2026-11-29 showed `introducedCount` as the largest read (10-11 s on
+a 4272-sentence book), so `countIntroducedBookSentences` now reads sentence-card subject ids
+from the `[subjectType+subjectId+activityType]` index (keys only, no study-item rows) and
+times each read (`count.memberships`, `count.events`, `count.cardKeys`). The 60 s+ loads
+(iPhone and Mac Safari, sync idle) are not fully explained: measured steps total ~20 s, so
+read the new per-read steps from the next auto-report. The learning-events read
+(`count.events`, every event for the book) is the remaining suspect.
 
 ## Open limitations and follow-ups
 

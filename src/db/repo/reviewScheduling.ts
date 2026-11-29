@@ -390,12 +390,23 @@ export async function filterToIntroducedSentenceIds(sentenceIds: string[]): Prom
  * Walkthrough events are matched by the book they were logged in, so a sentence reused in another book is
  * counted here only by its membership or card.
  */
-export async function countIntroducedBookSentences(bookId: string): Promise<number> {
+export async function countIntroducedBookSentences(
+  bookId: string,
+  track: <T>(label: string, work: Promise<T>) => Promise<T> = (_label, work) => work,
+): Promise<number> {
   const db = getDb();
-  const [memberships, events, items] = await Promise.all([
-    db.bookSentences.where('bookId').equals(bookId).toArray(),
-    db.sentenceLearningEvents.where('bookId').equals(bookId).toArray(),
-    db.studyItems.where('subjectType').equals('sentence').toArray(),
+  const [memberships, events, cardedSentenceIds] = await Promise.all([
+    track('count.memberships', db.bookSentences.where('bookId').equals(bookId).toArray()),
+    track('count.events', db.sentenceLearningEvents.where('bookId').equals(bookId).toArray()),
+    // Index-only read of the compound key ([subjectType+subjectId+activityType]): no study-item rows
+    // (FSRS state and all) are loaded, only the subject ids, which is all this count needs.
+    track(
+      'count.cardKeys',
+      db.studyItems
+        .where('[subjectType+subjectId+activityType]')
+        .between(['sentence', '', ''], ['sentence', '\uffff', '\uffff'])
+        .keys(),
+    ),
   ]);
   const inBook = new Set(memberships.map((membership) => membership.sentenceId));
   const introduced = new Set<string>();
@@ -405,8 +416,9 @@ export async function countIntroducedBookSentences(bookId: string): Promise<numb
   for (const event of withoutResetWalkthroughs(events)) {
     if (event.action === 'walkthrough_completed' && inBook.has(event.sentenceId)) introduced.add(event.sentenceId);
   }
-  for (const item of items) {
-    if (inBook.has(item.subjectId)) introduced.add(item.subjectId);
+  for (const key of cardedSentenceIds) {
+    const subjectId = (key as unknown[])[1];
+    if (typeof subjectId === 'string' && inBook.has(subjectId)) introduced.add(subjectId);
   }
   return introduced.size;
 }

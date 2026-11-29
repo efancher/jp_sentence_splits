@@ -38,8 +38,8 @@ describe('countIntroducedBookSentences (book page progress)', () => {
     await member('elsewhere', 'learning', 'b2');
     await logSentenceLearningEvent({ id: 'e1', visitId: 'v', bookId: 'b1', action: 'walkthrough_completed', sentenceId: 'walked' });
     await logSentenceLearningEvent({ id: 'e2', visitId: 'v', bookId: 'b1', action: 'walkthrough_completed', sentenceId: 'started' });
-    await db.studyItems.put({ id: 'si1', subjectType: 'sentence', subjectId: 'carded' } as never);
-    await db.studyItems.put({ id: 'si2', subjectType: 'sentence', subjectId: 'elsewhere' } as never);
+    await db.studyItems.put({ id: 'si1', subjectType: 'sentence', subjectId: 'carded', activityType: 'reading_in_context' } as never);
+    await db.studyItems.put({ id: 'si2', subjectType: 'sentence', subjectId: 'elsewhere', activityType: 'reading_in_context' } as never);
     expect(await countIntroducedBookSentences('b1')).toBe(3);
   });
 

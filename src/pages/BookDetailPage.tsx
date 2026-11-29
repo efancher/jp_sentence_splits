@@ -503,7 +503,7 @@ export function BookDetailPage() {
     if (ids.length === 0) return null;
     const timer = stepTimer('BookDetail.introducedCount');
     try {
-      return await timer.track('count', countIntroducedBookSentences(bookId));
+      return await timer.track('count', countIntroducedBookSentences(bookId, timer.track));
     } finally {
       timer.done();
     }
