@@ -3,9 +3,7 @@
 // page report as a slow page; the snapshot carries the still-running `stepRuns`,
 // which name the read that is stuck. Shares the slow-page rate limits.
 
-import { reportSyncIssue } from '../db/repository';
 import { maybeAutoReport } from './autoSlowReport';
-import { buildPageSnapshot } from './pageSnapshot';
 
 /** Audio is expected to be quick, but a first download on a phone connection is not instant. */
 export const SLOW_AUDIO_MS = 20_000;
@@ -30,6 +28,11 @@ export function watchSlowOperation<T>(label: string, work: Promise<T>, afterMs: 
     void maybeAutoReport(
       { path: key, ms, maxStallMs: 0, syncRunning: false, syncStage: '', initial: false, timedOut: true, at: `${new Date().toISOString()}:${label}` },
       async (note) => {
+        // Loaded only when a report is filed, so callers (the audio player) stay light.
+        const [{ reportSyncIssue }, { buildPageSnapshot }] = await Promise.all([
+          import('../db/repository'),
+          import('./pageSnapshot'),
+        ]);
         await reportSyncIssue({
           note,
           diagnosticsSnapshot: await buildPageSnapshot(path, '', ''),

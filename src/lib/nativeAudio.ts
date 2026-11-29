@@ -1,4 +1,5 @@
 import type { SentenceAudio } from '../domain/types';
+import { watchSlowOperation } from './slowOperation';
 
 interface NativeAudioSnapshot {
   isPlaying: boolean;
@@ -64,7 +65,6 @@ export class NativeAudioController {
     let playable = record;
     if (!record.blob || record.blob.size === 0) {
       const { repairSentenceAudio } = await import('../sync/audioSync');
-      const { watchSlowOperation } = await import('./slowOperation');
       const blob = await watchSlowOperation('audio download', repairSentenceAudio(record.id));
       if (generation !== this.generation) return;
       if (blob) playable = { ...record, blob };
