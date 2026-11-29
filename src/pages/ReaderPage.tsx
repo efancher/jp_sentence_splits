@@ -63,6 +63,7 @@ import { buildSentenceJourney, sentencesReadyToRevisit } from '../lib/sentenceJo
 import { describeSentenceProgress, glossableWords, sentenceWordHelp, summariseSentenceProgress } from '../lib/sentenceLearning';
 import { isGlossOnlySuggestion } from '../lib/vocabularySuggestions';
 import { PLAYBACK_SPEEDS } from '../lib/recording';
+import { watchSlowOperation } from '../lib/slowOperation';
 import { SentenceAudioAdjuster } from '../components/SentenceAudioAdjuster';
 import { ReloadSentenceAudioButton } from '../components/ReloadSentenceAudioButton';
 
@@ -362,7 +363,7 @@ export function ReaderPage() {
       try {
         const sentenceIds = audioSentenceKey.split(',');
         timer.count('sentences', sentenceIds.length);
-        const clips = await readSentenceAudioForSentences(sentenceIds);
+        const clips = await watchSlowOperation('clip audio load', readSentenceAudioForSentences(sentenceIds));
         timer.count('clips', clips.length);
         return clips;
       } finally {

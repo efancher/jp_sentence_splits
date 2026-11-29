@@ -25,7 +25,7 @@ export function SlowPageBanner() {
   const latest: PageTiming | undefined = timings[timings.length - 1];
   const [autoSent, setAutoSent] = useState<string | null>(null);
 
-  // Very slow loads (30s+, or the 60s give-up) are reported without a tap.
+  // Very slow loads (15s+, or the 60s give-up) are reported without a tap.
   useEffect(() => {
     if (!latest) return;
     void maybeAutoReport(

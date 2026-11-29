@@ -64,7 +64,8 @@ export class NativeAudioController {
     let playable = record;
     if (!record.blob || record.blob.size === 0) {
       const { repairSentenceAudio } = await import('../sync/audioSync');
-      const blob = await repairSentenceAudio(record.id);
+      const { watchSlowOperation } = await import('./slowOperation');
+      const blob = await watchSlowOperation('audio download', repairSentenceAudio(record.id));
       if (generation !== this.generation) return;
       if (blob) playable = { ...record, blob };
     }

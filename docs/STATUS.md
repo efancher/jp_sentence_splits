@@ -503,10 +503,12 @@ Pruned the unused SVG puzzle-path renderer and unused sync barrel. The active
 chunk strip uses clause-tinted blocks. Older word/grammar flows, migration and
 repair tooling, research materials and future roadmap ideas remain available.
 
-Slow pages report themselves (2026-11-27): a page that stays on "Loading…" for 30 s or
-hits the 60 s give-up files the same sync-issue page report as the banner's "Report slow
-page" button (`src/lib/autoSlowReport.ts`), at most once per path per 6 h and 3 a day,
-and not while the app is backgrounded. Book detail's loaders now record per-read step
+Slow pages report themselves (2026-11-27): a page that stays on "Loading…" for 15 s
+(lowered from 30 s on 2026-11-29) or hits the 60 s give-up files the same sync-issue page
+report as the banner's "Report slow page" button (`src/lib/autoSlowReport.ts`), at most
+once per path per 6 h and 5 a day, and not while the app is backgrounded. Clip audio that
+is still loading after 20 s (the reader's clip read, or a first-play audio download) is
+reported the same way via `watchSlowOperation` (`src/lib/slowOperation.ts`). Book detail's loaders now record per-read step
 timings (`BookDetail.load`, `.sentenceStudyItems`, `.introducedCount`) in the report's
 `stepRuns`. Reports of 2026-11-29 showed `introducedCount` as the largest read (10-11 s on
 a 4272-sentence book), so `countIntroducedBookSentences` now reads sentence-card subject ids

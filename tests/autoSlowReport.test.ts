@@ -29,10 +29,10 @@ beforeEach(() => {
 });
 
 describe('shouldAutoReport', () => {
-  it('ignores ordinary slow loads and accepts 30s+ or timed-out ones', () => {
+  it('ignores ordinary slow loads and accepts 15s+ or timed-out ones', () => {
     expect(shouldAutoReport(timing({ ms: 8_000, timedOut: false }), { sent: [] })).toBe(false);
     expect(shouldAutoReport(timing({ ms: AUTO_REPORT_MS, timedOut: false }), { sent: [] })).toBe(true);
-    expect(shouldAutoReport(timing({ ms: 20_000, timedOut: true }), { sent: [] })).toBe(true);
+    expect(shouldAutoReport(timing({ ms: 12_000, timedOut: true }), { sent: [] })).toBe(true);
   });
 
   it('rate-limits per path and per day', () => {
@@ -40,7 +40,7 @@ describe('shouldAutoReport', () => {
     const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000).toISOString();
     expect(shouldAutoReport(timing(), { sent: [{ path: '/books/b1', at: hoursAgo(1) }] }, now)).toBe(false);
     expect(shouldAutoReport(timing(), { sent: [{ path: '/books/b1', at: hoursAgo(7) }] }, now)).toBe(true);
-    const three = ['/a', '/b', '/c'].map((path) => ({ path, at: hoursAgo(2) }));
+    const three = ['/a', '/b', '/c', '/d', '/e'].map((path) => ({ path, at: hoursAgo(2) }));
     expect(shouldAutoReport(timing(), { sent: three }, now)).toBe(false);
   });
 });
