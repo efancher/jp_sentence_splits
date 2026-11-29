@@ -18,8 +18,8 @@ const screens = [
     await expect(page.getByRole('toolbar', { name: 'Sentence tools' }).getByRole('button', { name: 'Walk through', exact: true })).toBeEnabled();
   } },
   { name: 'Review', hash: '#/review', ready: async (page: Page) => {
-    await expect(page.getByText('Which English sentence is the meaning of this sentence in context?')).toBeVisible();
-    await expect(page.getByRole('button', { name: /I read a book\./ })).toBeEnabled();
+    await expect(page.getByText('本を読みます。')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reveal', exact: true })).toBeEnabled();
   } },
 ];
 
@@ -45,7 +45,10 @@ for (const size of Object.keys(libraries) as Array<keyof typeof libraries>) {
       await context.route('**/*', async (route) => {
         const url = new URL(route.request().url());
         if (url.origin !== 'http://127.0.0.1:4183') {
-          external.push(url.origin);
+          // Book pages ask the box whether a background assistant run is attached to the book; that GET is aborted
+          // here, so it neither leaves the machine nor counts as an unexpected call.
+          const runProbe = route.request().method() === 'GET' && /\/assist-runs\/[^/]+$/.test(url.pathname);
+          if (!runProbe) external.push(url.origin);
           await route.abort();
           return;
         }
