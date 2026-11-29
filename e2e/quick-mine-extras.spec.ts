@@ -25,19 +25,14 @@ const STRUCTURE_REPLY = [
   'S3 | 明日は | topic は | tomorrow',
   'S3 | 晴れます。 | engine: verb | will be sunny',
 ].join('\n');
-const particleBlock = (chunk: string) => [
-  `CHUNK: ${chunk}`,
-  'Q: What does the particle do here?',
-  '1. marks the topic',
-  '*2. marks the thing acted on',
-  '3. marks the place',
-  '4. marks the speaker',
-];
-const PARTICLES_REPLY = [
-  '=== Sentence 1 ===', 'NONE',
-  '=== Sentence 2 ===', ...particleBlock('本を'),
-  '=== Sentence 3 ===', 'NONE',
-].join('\n');
+const WALKTHROUGHS_REPLY = JSON.stringify({
+  version: 2,
+  walkthroughs: {
+    S1: { natural: 'It is raining today.', steps: [{ text: '雨', gloss: 'rain', explanation: 'the weather' }] },
+    S2: { natural: 'I read a book.', steps: [{ text: '本', gloss: 'book', explanation: 'what is read' }] },
+    S3: { natural: 'It will be sunny tomorrow.', steps: [{ text: '晴れ', gloss: 'sunny', explanation: 'the weather' }] },
+  },
+});
 
 const readyJob = {
   jobId: 'job-1',
@@ -78,7 +73,7 @@ async function scriptAssist(page: Page, steps: Step[]) {
   return prompts;
 }
 
-/** Resume the saved job, paste the sentences, and choose just the structure + particle extras. */
+/** Resume the saved job, paste the sentences, and choose just the structure + walkthrough extras. */
 async function openReview(page: Page) {
   await page.goto('/#/settings');
   await expect(page.getByRole('button', { name: 'Export all data' })).toBeVisible();
@@ -87,11 +82,11 @@ async function openReview(page: Page) {
   await page.getByPlaceholder(/Paste the assistant's reply here/).fill(REPLY);
   await page.getByRole('button', { name: /Apply pasted reply/ }).click();
   await expect(page.getByText(/3 sentences — give them a skim/)).toBeVisible();
-  for (const label of ['Focus targets', 'Phrase constructions', 'Sentence walkthroughs']) {
+  for (const label of ['Focus targets']) {
     await page.getByLabel(label).uncheck();
   }
   await page.getByLabel('Chunk structure').check();
-  await page.getByLabel('Particle questions').check();
+  await page.getByLabel('Sentence walkthroughs').check();
 }
 
 for (const size of WIDTHS) {
@@ -105,7 +100,7 @@ for (const size of WIDTHS) {
     });
 
     test('generating extras asks once per piece and marks them ready to save', async ({ page }) => {
-      const prompts = await scriptAssist(page, [{ reply: STRUCTURE_REPLY }, { reply: PARTICLES_REPLY }]);
+      const prompts = await scriptAssist(page, [{ reply: STRUCTURE_REPLY }, { reply: WALKTHROUGHS_REPLY }]);
       await openReview(page);
 
       await page.getByRole('button', { name: 'Generate extras' }).click();
@@ -129,7 +124,7 @@ for (const size of WIDTHS) {
         { reply: STRUCTURE_REPLY },
         { error: 'assistant unavailable' },
         { error: 'assistant unavailable' },
-        { reply: PARTICLES_REPLY },
+        { reply: WALKTHROUGHS_REPLY },
       ]);
       await openReview(page);
 
@@ -164,7 +159,7 @@ for (const size of WIDTHS) {
       await scriptAssist(page, []);
       await openReview(page);
       await page.getByLabel('Chunk structure').uncheck();
-      await page.getByLabel('Particle questions').uncheck();
+      await page.getByLabel('Sentence walkthroughs').uncheck();
       await expect(page.getByRole('button', { name: 'Generate extras' })).toBeDisabled();
     });
   });

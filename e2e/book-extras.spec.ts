@@ -8,11 +8,14 @@ for (const changed of [false, true]) {
     let deleted = false;
     await page.route('**/assist-runs/book-extras-book', async (route) => {
       if (route.request().method() === 'DELETE') { deleted = true; await route.fulfill({ status: 204 }); return; }
-      await route.fulfill({ json: { status: 'done', selection: { constructions: [1, 2] }, sentenceCount: 2,
+      await route.fulfill({ json: { status: 'done', selection: { walkthroughs: [1, 2] }, sentenceCount: 2,
         bookSentences: [
           { handle: 1, japanese: changed ? '犬です。' : '本を読みます。', translation: '' },
           { handle: 2, japanese: '本を買いました。', translation: '' },
-        ], extraReplies: { 'constructions:1-2': JSON.stringify({ version: 2, constructions: {} }) } } });
+        ], extraReplies: { 'walkthroughs:1-2': JSON.stringify({ version: 2, walkthroughs: {
+        S1: { natural: 'I read a book.', steps: [{ text: '本', gloss: 'book', explanation: 'what is read' }] },
+        S2: { natural: 'I bought a book.', steps: [{ text: '本', gloss: 'book', explanation: 'what is bought' }] },
+      } }) } } });
     });
     await page.goto('/#/settings');
     await expect(page.getByRole('button', { name: 'Export all data' })).toBeVisible();
@@ -51,15 +54,15 @@ for (const changed of [false, true]) {
       return;
     }
     await expect(panel.getByText('Finished.', { exact: false })).toBeVisible();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('bookextras.saved.book'))).toContain('constructions:1-2');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('bookextras.saved.book'))).toContain('walkthroughs:1-2');
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(panel.getByText(/2 kept/)).toBeVisible();
+    await expect(panel.getByText(/Walkthrough explanations: 2 saved/)).toBeVisible();
     expect(deleted).toBe(false);
     await page.reload();
     await panel.locator('summary').click();
     await expect(panel.getByRole('button', { name: 'Save and clear' })).toBeEnabled();
     await panel.getByRole('button', { name: 'Save and clear' }).click();
-    await expect(panel.getByText(/0 without · 2 already have construction layers/)).toBeVisible();
+    await expect(panel.getByText(/0 without · 2 already have a walkthrough/)).toBeVisible();
     expect(deleted).toBe(true);
     expect(await page.evaluate(() => localStorage.getItem('bookextras.snapshot.book'))).toBeNull();
   });
