@@ -26,6 +26,7 @@
 import { ALIGNMENT_VERSION } from '../src/lib/analysisApi';
 import type { AlignmentResult } from '../src/domain/types';
 
+import { prioritiseForAlignment } from './lib/alignmentPriority';
 import { fetchAll, parseApplyFlag, requireAuthedUser } from './lib/scriptHelpers';
 import { createScriptSupabaseClient } from './lib/scriptSupabaseClient';
 import { downloadReferenceClip } from './lib/referenceAudioStorage';
@@ -140,13 +141,17 @@ async function main() {
     sentences.filter((s) => neededSentenceIds.has(s.id)).map((s) => [s.id, s.japanese]),
   );
 
-  const candidates = audio
-    .filter((a) => a.storagePath && !current.has(a.id))
-    .filter((a) => {
-      const jp = japaneseById.get(a.sentenceId);
-      return jp && jp.trim().length > 0;
-    })
-    .slice(0, limit === Infinity ? undefined : limit);
+  // Chain-eligible (10+ character) sentences first, so --limit and an interrupted run spend the
+  // aligner on clips a chunk chain can use (scripts/lib/alignmentPriority.ts).
+  const candidates = prioritiseForAlignment(
+    audio
+      .filter((a) => a.storagePath && !current.has(a.id))
+      .filter((a) => {
+        const jp = japaneseById.get(a.sentenceId);
+        return jp && jp.trim().length > 0;
+      }),
+    japaneseById,
+  ).slice(0, limit === Infinity ? undefined : limit);
 
   const skippedNoPath = audio.filter((a) => !a.storagePath && !current.has(a.id)).length;
   const skippedNoText = audio.filter(
