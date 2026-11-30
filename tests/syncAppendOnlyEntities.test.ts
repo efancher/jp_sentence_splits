@@ -18,7 +18,10 @@ describe('APPEND_ONLY_ENTITIES', () => {
     const withVerb = (verbs: string[]) =>
       new Set(policies.filter((m) => verbs.includes(m[2]!.toLowerCase())).map((m) => m[1]!));
     const updatable = withVerb(['update', 'all']);
-    const insertOnly = [...withVerb(['insert', 'all'])].filter((table) => !updatable.has(table)).sort();
+    const dropped = new Set([...sql.matchAll(/drop table (?:if exists )?public\.(\w+)/gi)].map((m) => m[1]!));
+    const insertOnly = [...withVerb(['insert', 'all'])]
+      .filter((table) => !updatable.has(table) && !dropped.has(table))
+      .sort();
 
     expect(insertOnly).toEqual([...APPEND_ONLY_ENTITIES].sort());
   });
