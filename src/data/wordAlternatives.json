@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "note": "AI-drafted contrast sets for interjections, adverbs and discourse particles. Shown after the learner reveals a word's meaning; display only, nothing here is graded. Edit freely: `forms` are the expressions/surfaces that match a tapped word, `note` is one short line on how that member differs.",
+  "groups": [
+    {
+      "id": "surprise-startled",
+      "label": "Startled / surprised",
+      "contrast": "Roughly from sharp to soft: what differs is how sudden it is and who sounds like they are speaking.",
+      "members": [
+        { "forms": ["うわ", "うわっ", "うわー"], "note": "Casual jolt at something startling, gross or impressive." },
+        { "forms": ["えっ", "え"], "note": "Sharp surprise or disbelief at news you just heard." },
+        { "forms": ["あれ", "あれっ"], "note": "Puzzled noticing: something is not as expected, often said to yourself." },
+        { "forms": ["おや", "おやっ"], "note": "Mild, slightly old-fashioned noticing of something unexpected." },
+        { "forms": ["あら"], "note": "Soft surprise, traditionally a feminine-sounding register." },
+        { "forms": ["まあ"], "note": "Gentle surprise or admiration, traditionally feminine; also a softener (see fillers)." }
+      ]
+    },
+    {
+      "id": "interest-new-info",
+      "label": "Reacting to new information",
+      "contrast": "Different ways of saying 'oh, I see' that vary in how impressed or convinced you sound.",
+      "members": [
+        { "forms": ["へえ", "へー"], "note": "Mildly impressed by new information; can sound uninterested with flat delivery." },
+        { "forms": ["ほう"], "note": "Interested 'oh?', somewhat older or composed in tone." },
+        { "forms": ["ふうん", "ふーん"], "note": "Casual, lukewarm: noted it, not very engaged." },
+        { "forms": ["なるほど"], "note": "'I see, that makes sense': you followed the explanation." },
+        { "forms": ["そっか", "そうか"], "note": "Realisation that settles a question you had." }
+      ]
+    },
+    {
+      "id": "sudden-realisation",
+      "label": "'Oh!' realisations",
+      "contrast": "Short sounds that mark a mental click; they differ in what clicked.",
+      "members": [
+        { "forms": ["あっ", "あ"], "note": "Sudden notice or remembering: 'oh!' or 'oops'." },
+        { "forms": ["ああ"], "note": "Understanding or acknowledgement: 'ah, right'." },
+        { "forms": ["そうか", "そっか"], "note": "'Oh, so that's how it is': a conclusion reached." },
+        { "forms": ["なるほど"], "note": "Understanding after being told or shown something." }
+      ]
+    },
+    {
+      "id": "hesitation-fillers",
+      "label": "Hesitation / thinking fillers",
+      "contrast": "All buy time; they differ in how formal they are and whether they also soften what follows.",
+      "members": [
+        { "forms": ["ええと", "えっと", "えーっと"], "note": "Searching for the right words or a fact." },
+        { "forms": ["あの", "あのう", "あのー"], "note": "Polite hedge before saying something awkward or to get attention." },
+        { "forms": ["その"], "note": "Filler while choosing words, similar to 'the, um'." },
+        { "forms": ["うーん", "うん"], "note": "Pondering, or a soft way to signal doubt or mild disagreement." },
+        { "forms": ["まあ"], "note": "Softens what follows: 'well, I guess', 'so-so'." },
+        { "forms": ["なんか"], "note": "Vague 'like, sort of'; casual, also used as a filler." }
+      ]
+    },
+    {
+      "id": "yes-agreement",
+      "label": "Yes / agreement",
+      "contrast": "Ordered by formality; the sound of the reply also shows how much you are engaged.",
+      "members": [
+        { "forms": ["はい"], "note": "Standard polite yes or 'present'; also an attentive 'I'm listening'." },
+        { "forms": ["ええ"], "note": "Polite and soft yes; slightly relaxed compared with はい." },
+        { "forms": ["うん"], "note": "Casual yes among friends and family." },
+        { "forms": ["そう", "そうですね"], "note": "'That's right' or 'let me think'; そうですね also buys time politely." },
+        { "forms": ["ああ"], "note": "Plain acknowledgement, often masculine and curt." }
+      ]
+    },
+    {
+      "id": "calling-attention",
+      "label": "Getting someone's attention",
+      "contrast": "The main difference is how close you are to the person and how forceful you sound.",
+      "members": [
+        { "forms": ["ねえ", "ねぇ"], "note": "Calling a close person: 'hey, you know...'." },
+        { "forms": ["ちょっと"], "note": "'Hey, hold on' or 'excuse me', often a little annoyed or urgent." },
+        { "forms": ["あの", "あのう"], "note": "Polite 'excuse me' to someone you do not know well." },
+        { "forms": ["おい"], "note": "Rough, usually male 'hey!' to someone of equal or lower standing." },
+        { "forms": ["ほら"], "note": "'Look!' or 'See?': pointing something out." }
+      ]
+    },
+    {
+      "id": "sentence-final-particles",
+      "label": "Sentence-final particles",
+      "contrast": "What the speaker does with the sentence: inform, ask for agreement, or add a personal tone.",
+      "members": [
+        { "forms": ["よ"], "note": "Telling the listener something they may not know or insisting." },
+        { "forms": ["ね"], "note": "Seeking agreement or shared feeling." },
+        { "forms": ["よね"], "note": "'Right?': you believe it and want confirmation." },
+        { "forms": ["な"], "note": "Casual, often masculine; musing to yourself or mild emphasis." },
+        { "forms": ["さ"], "note": "Casual assertion, 'you see'; relaxed and a bit offhand." },
+        { "forms": ["ぞ", "ぜ"], "note": "Rough masculine emphasis; ぞ is warning or resolve, ぜ invites the listener." },
+        { "forms": ["わ"], "note": "Soft tone; traditionally feminine, or an older speaker's softness." }
+      ]
+    },
+    {
+      "id": "small-degree",
+      "label": "A little / a bit",
+      "contrast": "Same idea of small degree; they differ in politeness and in the feeling of understatement.",
+      "members": [
+        { "forms": ["ちょっと"], "note": "Everyday 'a little'; also a polite way to refuse ('that's a bit...')." },
+        { "forms": ["少し", "すこし"], "note": "A little, slightly more neutral and standard than ちょっと." },
+        { "forms": ["ちょっぴり"], "note": "Just a tiny bit; cute, casual and often affectionate." },
+        { "forms": ["やや"], "note": "Somewhat; formal, used in writing and reports." }
+      ]
+    },
+    {
+      "id": "very-intensifiers",
+      "label": "Very / extremely",
+      "contrast": "Mostly a register ladder, from slangy to formal.",
+      "members": [
+        { "forms": ["めっちゃ", "めちゃ", "めちゃくちゃ"], "note": "Slangy 'super', common in casual speech." },
+        { "forms": ["すごく", "凄く"], "note": "Casual-to-neutral 'really', widely used in speech." },
+        { "forms": ["とても"], "note": "Neutral 'very', fine in most situations." },
+        { "forms": ["非常に"], "note": "Formal 'extremely', common in writing and speeches." }
+      ]
+    },
+    {
+      "id": "fairly-quite",
+      "label": "Fairly / quite",
+      "contrast": "How strongly 'more than expected' comes through, and whether it is positive.",
+      "members": [
+        { "forms": ["かなり"], "note": "Quite a lot; a clear amount above average." },
+        { "forms": ["けっこう", "結構"], "note": "Fairly, often with pleasant surprise; casual." },
+        { "forms": ["なかなか"], "note": "Better than expected (positive); with a negative it means 'not easily'." }
+      ]
+    },
+    {
+      "id": "as-expected",
+      "label": "As expected / after all",
+      "contrast": "All say reality matched a guess; やっぱり is the casual everyday form.",
+      "members": [
+        { "forms": ["やっぱり", "やっぱ"], "note": "Casual 'as I thought' or 'after all'." },
+        { "forms": ["やはり"], "note": "The same, more formal and written." },
+        { "forms": ["さすが"], "note": "'As expected of...': admiration that fits a reputation." }
+      ]
+    },
+    {
+      "id": "probably",
+      "label": "Probably / surely",
+      "contrast": "Ordered by how confident the speaker is; this is a feeling, not an exact percentage.",
+      "members": [
+        { "forms": ["きっと"], "note": "Confident guess; the speaker is fairly sure." },
+        { "forms": ["たぶん", "多分"], "note": "Moderate guess, 'probably'." },
+        { "forms": ["おそらく", "恐らく"], "note": "'Probably', more formal and written." },
+        { "forms": ["もしかしたら", "もしかして"], "note": "'Perhaps': it is a possibility you are not sure about." },
+        { "forms": ["ひょっとして", "ひょっとしたら"], "note": "'By any chance': a surprising or unlikely possibility." }
+      ]
+    },
+    {
+      "id": "finally",
+      "label": "Finally",
+      "contrast": "What differs is the feeling of waiting: relief, struggle or an expected end.",
+      "members": [
+        { "forms": ["やっと"], "note": "Finally, with relief after effort or waiting; casual." },
+        { "forms": ["ようやく"], "note": "At long last, a more formal or narrative version of やっと." },
+        { "forms": ["ついに", "遂に"], "note": "At last, the long-awaited or inevitable thing happens." },
+        { "forms": ["とうとう"], "note": "In the end, often after a build-up; can feel negative or dramatic." }
+      ]
+    },
+    {
+      "id": "not-at-all",
+      "label": "Not at all",
+      "contrast": "Used with a negative; differs in emphasis and register.",
+      "members": [
+        { "forms": ["ぜんぜん", "全然"], "note": "Completely not; the standard everyday word." },
+        { "forms": ["ちっとも"], "note": "Not even a bit; emphatic, casual complaint." },
+        { "forms": ["まったく", "全く"], "note": "Utterly; also a sigh of exasperation ('honestly!')." },
+        { "forms": ["さっぱり"], "note": "Not at all, as in 'no idea' or 'does not work'." }
+      ]
+    },
+    {
+      "id": "immediately",
+      "label": "Right away",
+      "contrast": "Speed word choice: how quickly, and whether it is spoken or written.",
+      "members": [
+        { "forms": ["すぐ", "すぐに"], "note": "Right away; the everyday word." },
+        { "forms": ["さっそく", "早速"], "note": "Without delay; acting promptly on something." },
+        { "forms": ["ただちに", "直ちに"], "note": "Immediately; formal, as in announcements." },
+        { "forms": ["さっと"], "note": "Quickly and lightly, like doing it in one swift motion." }
+      ]
+    },
+    {
+      "id": "properly",
+      "label": "Properly / neatly",
+      "contrast": "All mean 'doing it right'; the nuance is how carefully and for whom.",
+      "members": [
+        { "forms": ["ちゃんと"], "note": "Properly, as expected; often a reminder or complaint." },
+        { "forms": ["きちんと"], "note": "Neatly and precisely; a more careful, formal feel." },
+        { "forms": ["しっかり"], "note": "Firmly or thoroughly; with energy and solidity." }
+      ]
+    },
+    {
+      "id": "by-all-means",
+      "label": "Definitely / at any cost",
+      "contrast": "Strength of intention or wish; ぜひ is a wish, 絶対 is certainty.",
+      "members": [
+        { "forms": ["ぜひ", "是非"], "note": "'Please do' or 'I'd love to'; the speaker's strong wish." },
+        { "forms": ["かならず", "必ず"], "note": "Without fail; a promise or rule." },
+        { "forms": ["ぜったい", "絶対"], "note": "Absolutely, very emphatic; also used casually for 'definitely'." },
+        { "forms": ["どうしても"], "note": "'No matter what': cannot help it or cannot do it." }
+      ]
+    },
+    {
+      "id": "anyway",
+      "label": "Anyway / in any case",
+      "contrast": "Steering the conversation: how you set aside what came before.",
+      "members": [
+        { "forms": ["とにかく"], "note": "Anyway: setting details aside and getting on with it." },
+        { "forms": ["ともかく"], "note": "Leaving that aside; a bit more formal or written." },
+        { "forms": ["いずれにしても", "いずれにせよ"], "note": "'Either way', formal." },
+        { "forms": ["ところで"], "note": "'By the way': changes the topic." },
+        { "forms": ["さて"], "note": "'Now then': moves to the next point or action." }
+      ]
+    },
+    {
+      "id": "but-however",
+      "label": "But / however",
+      "contrast": "Register and weight: casual 'but' through formal 'however'.",
+      "members": [
+        { "forms": ["でも"], "note": "Casual 'but' or 'even so', common at the start of a reply." },
+        { "forms": ["だけど", "だけれど"], "note": "'But' that follows a statement; casual." },
+        { "forms": ["しかし"], "note": "Formal 'however', typical of writing and speeches." },
+        { "forms": ["けれども", "けど"], "note": "'But' that can also soften a statement; polite or casual." },
+        { "forms": ["ところが"], "note": "'And yet': the result went against expectation." }
+      ]
+    },
+    {
+      "id": "because-so",
+      "label": "Because / so",
+      "contrast": "Which side of the cause-and-effect the speaker puts first, and how personal it feels.",
+      "members": [
+        { "forms": ["だから"], "note": "'So' or 'that is why'; can sound a bit explanatory or impatient." },
+        { "forms": ["ですから"], "note": "A more polite だから." },
+        { "forms": ["なので"], "note": "'And so', softer and more neutral." },
+        { "forms": ["それで"], "note": "'And then' or 'so': continues the story or asks what happened." },
+        { "forms": ["だって"], "note": "'But because...': a defensive explanation, casual or childish." }
+      ]
+    },
+    {
+      "id": "already-still",
+      "label": "Already / still / yet",
+      "contrast": "Time perspective: has the thing happened, is it still going, or is it new?",
+      "members": [
+        { "forms": ["もう"], "note": "Already (done), or 'more' with a number or quantity." },
+        { "forms": ["まだ"], "note": "Still, or 'not yet' with a negative." },
+        { "forms": ["すでに", "既に"], "note": "Already, more formal and written." },
+        { "forms": ["とっくに"], "note": "Long ago, already for a while; casual." }
+      ]
+    },
+    {
+      "id": "frequency",
+      "label": "How often",
+      "contrast": "Ordered roughly from always to rarely.",
+      "members": [
+        { "forms": ["いつも"], "note": "Always, every time." },
+        { "forms": ["よく"], "note": "Often, frequently; also 'well'." },
+        { "forms": ["ときどき", "時々"], "note": "Sometimes, from time to time." },
+        { "forms": ["たまに"], "note": "Occasionally, once in a while." },
+        { "forms": ["めったに"], "note": "Rarely, only with a negative." }
+      ]
+    }
+  ]
+}

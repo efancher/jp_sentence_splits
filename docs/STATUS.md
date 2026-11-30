@@ -323,6 +323,14 @@ and possible extensions. This snapshot does not certify a live deployment.
   study item, no FSRS. Taps are ignored (and the panel hidden) while Word check, Ear tiles,
   Dictation or an unrevealed Read check is open. The study tools sit in a sticky side rail at
   every width.
+- **Close alternatives (2026-11-30).** After the learner reveals a tapped word's reading and
+  meaning, `WordAlternativesRow` (in `ReaderTools.tsx`) lists the other members of its contrast
+  group (e.g. えっ / あれ / おや / あら for surprise) with a one-line difference each and the
+  group's contrast note, labelled "AI-drafted". The groups are a bundled asset
+  (`src/data/wordAlternatives.json`, ~25 groups of interjections, adverbs and discourse
+  particles) looked up by expression/surface in `src/lib/wordAlternatives.ts`; a word can be in
+  two groups. Display only: no new tap, no events, no FSRS, not synced. Words outside the
+  groups show nothing. Extend by editing the JSON (tests check its shape).
 - **Tap-a-pattern feedback (2026-11-01).** Grammar patterns linked to a sentence (book assistant
   or hand tagged, `sentenceGrammar` with its text position) are tappable in the selected sentence
   line and the walkthrough's highlighted sentence (dashed accent underline; text a tappable word

@@ -4,6 +4,7 @@ import { getGrammarCheckExample, getGrammarExamples, getWordMeaningCheckTarget, 
 import type { Sentence } from '../domain/types';
 import { explainGrammarPattern, type GrammarExplanationResult } from '../lib/grammarAssist';
 import { gradeDictation, typedAsKana } from '../lib/dictationAnswer';
+import { lookupWordAlternatives, type WordAlternatives } from '../lib/wordAlternatives';
 import { FOLLOW_UP_CAUSE_LABEL, FOLLOW_UP_LABEL, FOLLOW_UP_PURPOSE, type FollowUpCause, type FollowUpTool } from '../lib/followUpOffer';
 import type { TileDictation } from '../lib/earTiles';
 
@@ -361,10 +362,42 @@ export function WordFeedbackPanel({
       ) : (
         <div><button type="button" onClick={() => setShown(true)}>Show reading and meaning</button></div>
       )}
+      {shown ? <WordAlternativesRow word={word} /> : null}
       {onShadowPhrase && given.reading === 'needed_help' ? (
         <div><button type="button" onClick={onShadowPhrase}>Shadow this phrase</button></div>
       ) : null}
       <div><button type="button" onClick={onClose}>Close</button></div>
+    </div>
+  );
+}
+
+/**
+ * Close alternatives for an interjection, adverb or discourse particle, shown only after the meaning is
+ * revealed so the learner commits to their own call first. Display only: nothing is recorded or graded.
+ */
+export function WordAlternativesRow({ word }: { word: Pick<ReaderWord, 'expression' | 'surface'> }) {
+  const sets: WordAlternatives[] = lookupWordAlternatives(word);
+  if (sets.length === 0) return null;
+  return (
+    <div className="stack" style={{ gap: '0.25rem' }} role="group" aria-label="Close alternatives">
+      {sets.map((set) => (
+        <div key={set.groupId} className="stack" style={{ gap: '0.15rem' }}>
+          <span className="muted" style={{ fontSize: '0.8rem' }}>
+            Close alternatives — {set.label} (AI-drafted)
+          </span>
+          <ul style={{ margin: 0, paddingLeft: '1.1rem' }}>
+            <li>
+              <strong className="jp">{set.current.forms[0]}</strong> — {set.current.note}
+            </li>
+            {set.others.map((other) => (
+              <li key={other.forms[0]}>
+                <span className="jp">{other.forms[0]}</span> — {other.note}
+              </li>
+            ))}
+          </ul>
+          <span className="muted" style={{ fontSize: '0.8rem' }}>{set.contrast}</span>
+        </div>
+      ))}
     </div>
   );
 }
