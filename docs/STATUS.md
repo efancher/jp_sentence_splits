@@ -2,7 +2,8 @@
 
 Current implementation snapshot. Sections were last reconciled in full on
 2026-10-18 (main at `024a4e9`); later features were added incrementally through
-2026-11-09, so re-verify older claims against code.
+2026-11-30 (the "Test and maintenance review" section was condensed that day),
+so re-verify older claims against code.
 Earlier chronological detail remains in `STATUS_ARCHIVE.md` (frozen) and git
 history. `AI_OVERVIEW.md` describes features; `ROADMAP.md` keeps unfinished work
 and possible extensions. This snapshot does not certify a live deployment.
@@ -21,7 +22,7 @@ and possible extensions. This snapshot does not certify a live deployment.
   generated or offered (book-page extras panel and bulk panels, background
   `autoMeaningChoices` worker and its setting, Analyze-page picker, Quick Import
   options). Review no longer shows the meaning question, and sequential unlock
-  no longer treats a stored check as a gate (`hasUsableCheck` is always false).
+  no longer treats a stored check as a gate (the `hasUsableCheck` input was removed 2026-11-30).
   Already-saved particle questions and construction layers still display in the
   reader/glossing. Remaining extras: walkthroughs, structure, grammar links.
   The `meaning-assist` Edge Function and the parsers are untouched, and the
@@ -452,75 +453,43 @@ and possible extensions. This snapshot does not certify a live deployment.
 ## Test and maintenance review
 
 See [TESTING.md](TESTING.md) for reproducible commands, measured coverage,
-verification results and remaining gaps. This review adds regression coverage
-for sign-in recovery and the Ear Tiles → dictation ladder, repairs stale
-browser fixtures/assertions, and expands CI to the full offline backend and
-browser suites. Coverage includes unimported application modules;
-real-Postgres checks also run on relevant pull requests.
+verification results and remaining gaps, and [PERFORMANCE.md](PERFORMANCE.md)
+for the performance harness. CI runs the full offline backend and browser
+suites; real-Postgres checks also run on relevant pull requests.
 
-Performance testing now has a separate browser baseline command and configurable
-request/body-byte budgets for sync and audio. The browser harness uses small and
-large synthetic local libraries; Postgres uses the disposable migration/RLS
-harness. Timings remain report-only. The new snapshot-based
-[Supabase budget report](SUPABASE_BUDGET.md) projects cumulative usage,
-time-weighted storage/disk and database capacity, with headroom/data-quality
-warnings. A first manual snapshot (2026-10-19, Free plan) found every resource
-within allowance; average storage is rising toward its 1 GB allowance.
-Automatic retrieval is unimplemented. See
-[PERFORMANCE.md](PERFORMANCE.md) for scope and reproduction.
-
-Snapshot-report validation (2026-10-18): all 34 usage tests, application and
-performance TypeScript checks passed. Lint passed with 36 existing warnings.
-CLI smoke checks confirmed an example overrun and an incomplete blank template
-(`--check` exits 2). Next: fill the template with actual dashboard figures;
-broader import/restore workloads and calibrated UI timing gates remain open.
-
-Added a two-device mixed-entity Postgres usage scenario (2026-10-18): restoring
-161 word/kanji/link rows takes 6 requests; see [PERFORMANCE.md](PERFORMANCE.md).
-Timing gates still need repeated comparable CI runs before limits are set.
-Reference-audio storage moved to Cloudflare R2 (2026-10-21): the gateway Worker
-is deployed, all live clips (3,126, 0.73 GB) are in R2, new uploads go to R2, and
-the old Supabase copies were deleted, so R2 is the only copy of live clips (no
-backup yet). Open items (usage monitor, budget alert, scripts still writing to
-Supabase, second-account and limit checks) are in
-[CLOUDFLARE_R2_PLAN.md](CLOUDFLARE_R2_PLAN.md). A study-library restore scenario
-(2,804 rows: 63 requests, 2.3 MB) is now budgeted in the Postgres usage tests;
-see [PERFORMANCE.md](PERFORMANCE.md) for what restore coverage remains. A
-real-browser measurement (2026-11-10) found that restoring a library onto an empty
-device was very slow while the landing page was open (36,020 rows: 56 min in Chromium, 32
-in emulated WebKit), because each pulled record committed separately and re-ran the
-landing page's live queries. Applying each pulled page's entity group in one transaction
-(2026-11-11) cut that to 142 s and 125 s (11,204 rows: 27 s and 33 s); a regression test
-guards the live-query re-run count. Follow-ups are in the roadmap ("Fresh-device restore
-follow-ups"). Localhost, no CPU throttling, emulated WebKit.
-
-Review now reads meaning-choice and missed-reading history for the active card
-only, through existing indexes. The question waits for a fixed history snapshot
-and offers a retry on read failure. This removes the two library-wide history
-reads from queue loading; see the [measured follow-up](PERFORMANCE_REVIEW_FOLLOWUP.md).
-
-Pruned the unused SVG puzzle-path renderer and unused sync barrel. The active
-chunk strip uses clause-tinted blocks. Older word/grammar flows, migration and
-repair tooling, research materials and future roadmap ideas remain available.
-
-Slow pages report themselves (2026-11-27): a page that stays on "Loading…" for 15 s
-(lowered from 30 s on 2026-11-29) or hits the 60 s give-up files the same sync-issue page
-report as the banner's "Report slow page" button (`src/lib/autoSlowReport.ts`), at most
-once per path per 6 h and 5 a day, and not while the app is backgrounded. Clip audio that
-is still loading after 20 s (the reader's clip read, or a first-play audio download) is
-reported the same way via `watchSlowOperation` (`src/lib/slowOperation.ts`). Book detail's loaders now record per-read step
-timings (`BookDetail.load`, `.sentenceStudyItems`, `.introducedCount`) in the report's
-`stepRuns`. Reports of 2026-11-29 showed `introducedCount` as the largest read (10-11 s on
-a 4272-sentence book), so `countIntroducedBookSentences` now reads sentence-card subject ids
-from the `[subjectType+subjectId+activityType]` index (keys only, no study-item rows) and
-times each read (`count.memberships`, `count.events`, `count.cardKeys`). The 60 s+ loads
-(iPhone and Mac Safari, sync idle) are not fully explained: measured steps total ~20 s, so
-read the new per-read steps from the next auto-report. The learning-events read
-(`count.events`, every event for the book) is the remaining suspect.
-`/issues` (2026-11-29): its three chunk-issue sections now share one table read, and the
-"Authoring issues" group hides itself when no stored particle/meaning reports remain. Its
-247 s+ "Loading…" with sync running points at IndexedDB queueing behind sync writes, not
-these loaders; no fix for that yet.
+- **Performance budgets:** the browser baseline uses small and large synthetic
+  libraries, and Postgres usage tests enforce request/body-byte ceilings for sync,
+  audio and a study-library restore (2,804 rows: 63 requests, 2.3 MB). Timings
+  remain report-only; they need repeated comparable CI runs before limits are set.
+  The [Supabase budget report](SUPABASE_BUDGET.md) is snapshot-based: the one manual
+  snapshot (2026-10-19, Free plan) was within allowance with average storage rising
+  toward 1 GB, and automatic retrieval is unimplemented.
+- **Reference audio storage:** live clips moved to Cloudflare R2 on 2026-10-21 and
+  the old Supabase copies were deleted, so R2 is the only copy of the clips (no
+  backup yet). Open items (usage monitor, budget alert, scripts still writing to
+  Supabase, second-account and limit checks) are in
+  [CLOUDFLARE_R2_PLAN.md](CLOUDFLARE_R2_PLAN.md).
+- **Fresh-device restore:** applying each pulled page's entity group in one
+  transaction (2026-11-11) cut a 36,020-row restore in Chromium from 56 min to 142 s
+  (localhost, no CPU throttling, emulated WebKit for the 125 s case); a regression
+  test guards the live-query re-run count. Follow-ups are in the roadmap
+  ("Fresh-device restore follow-ups").
+- **Review history reads:** Review reads meaning-choice and missed-reading history
+  for the active card only, through existing indexes ([measured
+  follow-up](PERFORMANCE_REVIEW_FOLLOWUP.md)).
+- **Slow-page reports:** a page that stays on "Loading…" for 15 s or hits the 60 s
+  give-up files the same sync-issue page report as the banner's "Report slow page"
+  button (`src/lib/autoSlowReport.ts`), at most once per path per 6 h and 5 a day,
+  and not while the app is backgrounded. Clip audio still loading after 20 s is
+  reported via `watchSlowOperation` (`src/lib/slowOperation.ts`). Book detail records
+  per-read step timings in the report's `stepRuns`. On 2026-11-29 `introducedCount`
+  was the largest read (10-11 s on a 4272-sentence book), so
+  `countIntroducedBookSentences` now reads sentence-card subject ids from the
+  `[subjectType+subjectId+activityType]` index. Still open: 60 s+ loads (iPhone and
+  Mac Safari, sync idle) are not fully explained (measured steps total ~20 s; the
+  learning-events read, `count.events`, is the remaining suspect), and `/issues`
+  showing "Loading…" for 247 s+ while sync runs points at IndexedDB queueing behind
+  sync writes, with no fix yet.
 
 ## Open limitations and follow-ups
 
