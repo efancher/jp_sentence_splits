@@ -33,6 +33,7 @@ import {
   sentencesDueForReadCheck,
 } from '../../lib/readCheck';
 import { markedSurfacesIn } from '../../lib/markedWords';
+import { sentencesNeedingPhraseWork } from '../../lib/phraseShadow';
 import { withoutResetWalkthroughs } from '../../lib/sentenceLearning';
 import {
   explainWeakWordSentences,
@@ -1811,6 +1812,7 @@ async function findShadowCandidates(
   startOfToday.setHours(0, 0, 0, 0);
   const startOfTodayIso = startOfToday.toISOString();
   const phraseCooldownIso = new Date(startOfToday.getTime() - (PHRASE_SHADOW_COOLDOWN_DAYS - 1) * 86_400_000).toISOString();
+  const phraseStruggleIso = new Date(startOfToday.getTime() - PHRASE_SHADOW_STRUGGLE_DAYS * 86_400_000).toISOString();
   const [attemptSentenceIds, requestAttempts, bookSentences, todayAttempts, recentPhraseEvents] = await Promise.all([
     sentenceIdsWithAudio.length <= ANY_OF_SCAN_THRESHOLD
       ? db.attempts.where('sentenceId').anyOf(sentenceIdsWithAudio).keys()
@@ -1820,13 +1822,18 @@ async function findShadowCandidates(
     db.attempts.where('createdAt').aboveOrEqual(startOfTodayIso).toArray(),
     db.sentenceLearningEvents
       .where('timestamp')
-      .aboveOrEqual(phraseCooldownIso)
+      .aboveOrEqual(phraseStruggleIso)
       .filter((event) => event.action === 'phrase_shadow')
       .toArray(),
   ]);
   const todayPhraseEvents = recentPhraseEvents.filter((event) => event.timestamp >= startOfTodayIso);
+  // Sentences whose latest phrase pass was a Close or Not yet. Ordering only: no phrase data, or a
+  // latest Got it, leaves a sentence exactly where it ranked before.
+  const phraseStruggleIds = sentencesNeedingPhraseWork(recentPhraseEvents);
   // Phrase-shadowed in the last few days: behind fresh sentences, so the same few don't return daily.
-  const phraseCooldownIds = new Set(recentPhraseEvents.map((event) => event.sentenceId));
+  const phraseCooldownIds = new Set(
+    recentPhraseEvents.filter((event) => event.timestamp >= phraseCooldownIso).map((event) => event.sentenceId),
+  );
   // Shadowed today (whole-sentence attempt or phrase pass): sent to the back so a cleared or topped-up
   // session doesn't offer the same sentences again — clearing deletes the plan's own step list, which
   // is what the planner's exclusions otherwise come from.
@@ -1870,6 +1877,7 @@ async function findShadowCandidates(
       requested: requestedSentenceIds.has(sentenceId),
       shadowedToday: shadowedTodayIds.has(sentenceId),
       coolingDown: phraseCooldownIds.has(sentenceId),
+      phraseStruggle: phraseStruggleIds.has(sentenceId),
       weakRank: weakRank.get(sentenceId),
     }))
     .filter((candidate) => !snoozedSentenceIds.has(candidate.sentenceId))
@@ -1881,6 +1889,8 @@ async function findShadowCandidates(
       const bMarked = Boolean(b.markedSurface) && !b.coolingDown;
       if (aMarked !== bMarked) return aMarked ? -1 : 1;
       if (a.coolingDown !== b.coolingDown) return a.coolingDown ? 1 : -1;
+      // A sentence whose last phrase pass was Close/Not yet (once past the cooldown) leads the rest.
+      if (a.phraseStruggle !== b.phraseStruggle) return a.phraseStruggle ? -1 : 1;
       // Sentences covering the weakest words come next, in coverage order, ahead of the plain fewest-attempts fallback.
       if (a.weakRank !== b.weakRank) {
         if (a.weakRank === undefined) return 1;
@@ -2079,6 +2089,8 @@ const NO_EXCLUSIONS: SessionPlannerExclusions = {
 
 /** Days (counting today) a phrase-shadowed sentence ranks behind sentences not shadowed recently. */
 const PHRASE_SHADOW_COOLDOWN_DAYS = 7;
+/** How far back a Close/Not yet phrase pass still lifts its sentence in the shadowing order. */
+const PHRASE_SHADOW_STRUGGLE_DAYS = 30;
 
 /**
  * Reads the tables the planner scans into the cross-tap cache, one after another, so the first "add

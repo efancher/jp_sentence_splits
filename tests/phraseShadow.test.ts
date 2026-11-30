@@ -21,6 +21,7 @@ import {
   phraseShadowTargetKey,
   phraseShadowWordIds,
   phraseShadowsBySentence,
+  sentencesNeedingPhraseWork,
   phraseCharRange,
   phraseTextFromAlignment,
   dropLeadingParticles,
@@ -121,6 +122,20 @@ describe('phrase shadow helpers', () => {
       { action: 'gist_check', sentenceId: 's', timestamp: '2026-11-03T08:00:00Z', outcome: 'got_it' },
     ]);
     expect(grouped.get('s')?.map((p) => p.outcome)).toEqual(['needed_help', 'got_it']);
+  });
+
+  it('flags sentences whose latest phrase pass was not Got it', () => {
+    const e = (sentenceId: string, timestamp: string, outcome: 'got_it' | 'close' | 'needed_help') => ({
+      action: 'phrase_shadow' as const, sentenceId, timestamp, outcome, rangeStartMs: 1, rangeEndMs: 2,
+    });
+    const needing = sentencesNeedingPhraseWork([
+      e('recovered', '2026-11-03T09:00:00Z', 'needed_help'),
+      e('recovered', '2026-11-03T10:00:00Z', 'got_it'),
+      e('struggling', '2026-11-03T09:00:00Z', 'got_it'),
+      e('struggling', '2026-11-03T10:00:00Z', 'close'),
+      e('missed', '2026-11-03T10:00:00Z', 'needed_help'),
+    ]);
+    expect([...needing].sort()).toEqual(['missed', 'struggling']);
   });
 });
 

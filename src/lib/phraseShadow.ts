@@ -204,6 +204,22 @@ export function phraseShadowsBySentence(
 }
 
 /**
+ * Sentences whose most recent phrase pass was not "Got it" (a Close or Not yet): ordering input for
+ * the shadowing candidates, so a sentence the learner just struggled with comes back ahead of the
+ * plain fewest-attempts fallback. A sentence with no phrase data, or whose latest pass was Got it,
+ * is absent, so it behaves as it did before this signal existed (no gate, nothing withheld).
+ */
+export function sentencesNeedingPhraseWork(
+  events: readonly Pick<SentenceLearningEvent, 'action' | 'sentenceId' | 'timestamp' | 'outcome' | 'rangeStartMs' | 'rangeEndMs'>[],
+): Set<string> {
+  const needing = new Set<string>();
+  for (const [sentenceId, passes] of phraseShadowsBySentence(events)) {
+    if (passes[passes.length - 1].outcome !== 'got_it') needing.add(sentenceId);
+  }
+  return needing;
+}
+
+/**
  * Tokens that attach to the word before them and carry part of its pitch pattern (a particle's pitch
  * is what shows heiban vs odaka), so a suggested phrase must not end just before one or start on one.
  * Set phrases such as について/によって are not handled here: ending a phrase before them is fine.
