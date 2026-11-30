@@ -258,10 +258,3 @@ export function adjacentPuzzleFit(
   }
   return 'neutral';
 }
-
-/** Fit class on the joint between piece index and index+1 (applied to the later piece). */
-export function puzzleFitClassName(fit: PuzzleFit): string {
-  if (fit === 'good') return 'chunk-puzzle-fit-good';
-  if (fit === 'odd') return 'chunk-puzzle-fit-odd';
-  return '';
-}

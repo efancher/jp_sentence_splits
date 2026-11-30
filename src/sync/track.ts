@@ -146,24 +146,3 @@ export async function trackLocalMutationsInTransaction(
 export function requestSyncAfterCommit(): void {
   requestSyncSoon();
 }
-
-/** Soft-delete helper used when sync is active; otherwise caller hard-deletes. */
-export async function softDeleteLocal(
-  entity: SyncEntity,
-  recordId: string,
-  hardDelete: () => Promise<void>,
-): Promise<void> {
-  const active = await isSyncActive();
-  if (!active) {
-    await hardDelete();
-    await getDb().syncRecordMeta.delete(`${entity}:${recordId}`);
-    return;
-  }
-  await trackLocalMutation({
-    entity,
-    recordId,
-    operation: 'delete',
-    payload: { id: recordId },
-  });
-  await hardDelete();
-}

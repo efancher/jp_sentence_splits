@@ -47,10 +47,6 @@ export function deviceUnavailableReason(url: string): string {
   return 'unknown';
 }
 
-export async function hasCachedEpisode(videoId: string): Promise<boolean> {
-  return (await getDb().sourceEpisodes.get(videoId)) !== undefined;
-}
-
 async function downloadEpisode(videoId: string): Promise<Blob> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Cloud storage is not configured.');

@@ -75,10 +75,6 @@ export async function maybeAutoReport(
   return true;
 }
 
-export function wasAutoReported(timing: PageTiming): boolean {
-  return loadAutoReportLog().sent.some((entry) => entry.path === timing.path && entry.at >= timing.at);
-}
-
 /** Test hook. */
 export function resetAutoReportState(): void {
   handled.clear();

@@ -1,6 +1,5 @@
-import type { AnalysisChunk, ParticleCheck } from '../domain/types';
+import type { AnalysisChunk } from '../domain/types';
 import { getDb } from '../db/database';
-import { setSentenceParticleChecks } from '../db/repository';
 import { getBookWithExtras } from '../db/sentenceExtras';
 import { previewHeuristicChunks } from './analysisHelpers';
 import { getMeaningBank } from './meaningChoices';
@@ -135,23 +134,6 @@ export function formatBookParticlePromptForAI(items: readonly ParticleCheckReque
     ].join('\n'),
   );
   return [HEADER, ...sections].join('\n\n');
-}
-
-/** Apply a parsed reply; only candidates marked `replacing` may overwrite checks, otherwise checks that appeared meanwhile are kept. Returns sentences saved. */
-export async function applyBookParticleReply(
-  candidates: readonly ParticleCheckCandidate[],
-  parsed: ReadonlyArray<ParticleCheck[] | null>,
-): Promise<number> {
-  const db = getDb();
-  let saved = 0;
-  for (const [index, candidate] of candidates.entries()) {
-    const checks = parsed[index];
-    if (!checks) continue;
-    if (!candidate.replacing && (await db.analyses.get(candidate.sentenceId))?.particleChecks) continue;
-    await setSentenceParticleChecks(candidate.sentenceId, checks);
-    saved += 1;
-  }
-  return saved;
 }
 
 /** Save text as a file download (used for prompts to hand to an external assistant). */

@@ -283,14 +283,3 @@ export function moveChunkBoundary(
   }
   return normalized;
 }
-
-export function analysisStatusLabel(status: string): string {
-  switch (status) {
-    case 'complete':
-      return 'Complete';
-    case 'in_progress':
-      return 'In progress';
-    default:
-      return 'Unstarted';
-  }
-}

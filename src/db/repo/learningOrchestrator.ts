@@ -2474,11 +2474,6 @@ export async function getSessionRecap(
   });
 }
 
-export async function listRecentPlannerSessions(limit = 10): Promise<PlannerSession[]> {
-  const sessions = await getDb().plannerSessions.toArray();
-  return sessions.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
-}
-
 /**
  * The one session, if any, the learner is currently mid-way through — backs
  * a global "back to session" affordance (SessionBar) so any page can surface

@@ -177,18 +177,6 @@ export function computePeaks(samples: Float32Array, buckets = 400): WavePeak[] {
   return peaks;
 }
 
-export async function peaksFromBlob(
-  blob: Blob,
-  buckets = LIVE_WAVEFORM_BUCKETS,
-): Promise<{ peaks: WavePeak[]; durationSeconds: number }> {
-  const buffer = await decodeAudioBuffer(blob);
-  const canonical = canonicalizeAudioBuffer(buffer);
-  return {
-    peaks: computePeaks(canonical.samples, buckets),
-    durationSeconds: canonical.durationSeconds,
-  };
-}
-
 export function emptyLivePeaks(buckets: number): WavePeak[] {
   return Array.from({ length: buckets }, () => ({ min: 0, max: 0 }));
 }

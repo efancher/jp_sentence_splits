@@ -1,6 +1,6 @@
 import { isHiragana, toHiragana } from 'wanakana';
 
-import type { GrammarRelationshipType, SentenceGrammar } from '../domain/types';
+import type { GrammarRelationshipType } from '../domain/types';
 import { normalizeSentenceKey, stripMarkup } from './normalize';
 
 /** Human-readable labels for GrammarRelationshipType, for the detail page's "Related patterns" section. */
@@ -85,58 +85,6 @@ export function blankPatternInSentence(
     match: needle,
     after: japanese.slice(index + needle.length),
   };
-}
-
-/**
- * Blanks a SentenceGrammar occurrence in its sentence, preferring real
- * evidence over a guess, in order:
- * 1. `start`/`end` (character offsets an AI or the learner captured for this
- *    specific occurrence) — exact, works for any pattern including ones with
- *    no fixed literal string (e.g. a structural/descriptive pattern like an
- *    enumerative-listing construction), since the span was read directly off
- *    this sentence rather than reconstructed from the pattern's name.
- * 2. `surfaceForm` (the literal text as it appeared here, e.g. "わけないでしょ"
- *    for canonical "わけがない") — still exact, just re-found by substring
- *    search instead of using stored offsets.
- * 3. `blankPatternInSentence`'s substring-of-canonicalName guess — the only
- *    option before either of the above existed, and still the fallback for
- *    older/manual occurrences that never captured a span.
- *
- * Returns null (render the full unblanked sentence) only when none of the
- * three finds anything — which is the honest outcome for a pattern that
- * genuinely has no fixed surface form in this sentence, not a bug to paper
- * over with a wrong guess.
- */
-export function blankSentenceGrammar(
-  japanese: string,
-  sentenceGrammar: Pick<SentenceGrammar, 'surfaceForm' | 'start' | 'end'>,
-  canonicalName: string,
-): SentenceBlank | null {
-  const { start, end, surfaceForm } = sentenceGrammar;
-  if (
-    typeof start === 'number' &&
-    typeof end === 'number' &&
-    start >= 0 &&
-    end > start &&
-    end <= japanese.length
-  ) {
-    return {
-      before: japanese.slice(0, start),
-      match: japanese.slice(start, end),
-      after: japanese.slice(end),
-    };
-  }
-  if (surfaceForm) {
-    const index = japanese.indexOf(surfaceForm);
-    if (index !== -1) {
-      return {
-        before: japanese.slice(0, index),
-        match: surfaceForm,
-        after: japanese.slice(index + surfaceForm.length),
-      };
-    }
-  }
-  return blankPatternInSentence(japanese, canonicalName);
 }
 
 export type GrammarLearnerState = 'encountered' | 'noticed' | 'recognized' | 'mastered';

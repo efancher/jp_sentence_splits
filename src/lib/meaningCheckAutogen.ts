@@ -260,17 +260,6 @@ function setJobState(next: MeaningJobState | null): void {
   for (const listener of jobListeners) listener();
 }
 
-export function subscribeMeaningJob(listener: () => void): () => void {
-  jobListeners.add(listener);
-  return () => {
-    jobListeners.delete(listener);
-  };
-}
-
-export function getMeaningJob(): MeaningJobState | null {
-  return jobState;
-}
-
 const FAILURE_BACKOFF_MS = 60 * 60 * 1000;
 
 /**

@@ -9,7 +9,6 @@
 
 import type { Table } from 'dexie';
 
-import { getMeaningBank } from '../../lib/meaningChoices';
 import { withoutResetWalkthroughs } from '../../lib/sentenceLearning';
 import { tileToolUnavailableReason } from '../../lib/earTiles';
 import type {
@@ -308,18 +307,6 @@ export function readAllStudyItemsForPass(): Promise<StudyItem[]> {
 /** Every sentence-subject study item. */
 export async function readSentenceStudyItemsForPass(): Promise<StudyItem[]> {
   return (await readAllStudyItemsForPass()).filter((item) => item.subjectType === 'sentence');
-}
-
-/** Sentence ids whose analysis has a usable comprehension check (the sequential-mode gate); derived, stored packed. */
-export async function readUsableCheckSentenceIdsForPass(): Promise<Set<string>> {
-  const ids = await plannerShared('usableChecks', ['analyses'], () =>
-    loadSnapshot(getDb(), 'usableCheckSentenceIds', async () =>
-      (await getDb().analyses.toArray())
-        .filter((analysis) => (getMeaningBank(analysis.comprehensionCheck)?.distractors.length ?? 0) > 0)
-        .map((analysis) => analysis.sentenceId),
-    ),
-  );
-  return new Set(ids);
 }
 
 export interface TileEligibility {
