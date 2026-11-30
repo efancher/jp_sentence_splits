@@ -34,7 +34,7 @@ function sentence(
   reviews: Review[] = [],
   extra: Partial<SequentialInputSentence> = {},
 ): SequentialInputSentence {
-  return { sentenceId: id, position, hasUsableCheck: true, reviews, introduced: false, ...extra };
+  return { sentenceId: id, position, reviews, introduced: false, ...extra };
 }
 
 describe('qualifying attempts', () => {

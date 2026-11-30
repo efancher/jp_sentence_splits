@@ -7,17 +7,11 @@ import {
   latchSequentialUnlocks,
   unlockSentenceManually,
 } from '../db/repository';
-import type { SequentialSentenceStatus } from '../lib/sequentialStudy';
 
-function progressLine(status: SequentialSentenceStatus): string {
-  const { progress } = status;
-  if (status.waived) return 'Sentences are no longer gated on a question, so once you have worked through this one the next sentence opens.';
-  if (progress.cleared) return 'Cleared — the next sentence is open.';
-  if (progress.attempts < progress.windowSize) {
-    return `${progress.attempts} of ${progress.windowSize} spaced first-try answers so far (${progress.correctInWindow} correct). Needs ${progress.required} of the last ${progress.windowSize} correct.`;
-  }
-  return `${progress.correctInWindow} of the last ${progress.windowSize} correct — needs ${progress.required}. Keep answering in Review; each new first-try answer shifts the window.`;
-}
+// Meaning checks were removed (2026-11-28): no sentence is gated on a question, so the next one
+// opens once this one has been worked through.
+const PROGRESS_LINE =
+  'Sentences are no longer gated on a question, so once you have worked through this one the next sentence opens.';
 
 /**
  * Episode-order progress for sequential study mode. Renders nothing when the
@@ -48,7 +42,7 @@ export function SequentialStudyPanel({ bookId, sentenceId }: { bookId: string; s
       </p>
       {view.current ? (
         <p className="muted" style={{ margin: 0 }}>
-          This sentence: {progressLine(view.current)}
+          This sentence: {PROGRESS_LINE}
         </p>
       ) : null}
       {frontier ? (

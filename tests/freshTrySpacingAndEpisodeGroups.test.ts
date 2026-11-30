@@ -50,7 +50,7 @@ describe('sentencesDueForFreshTry', () => {
 
 describe('episode groups in sequential gating', () => {
   const s = (id: string, position: number, groupId?: string): SequentialInputSentence => ({
-    sentenceId: id, position, hasUsableCheck: true, reviews: [], introduced: false, ...(groupId ? { groupId } : {}),
+    sentenceId: id, position, reviews: [], introduced: false, ...(groupId ? { groupId } : {}),
   });
 
   it('opens the first sentence of every episode but still gates within one', () => {

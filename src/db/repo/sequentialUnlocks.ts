@@ -64,8 +64,6 @@ export async function getSequentialBookStatus(
       return {
         sentenceId: membership.sentenceId,
         position: membership.position,
-        // Meaning checks were removed (2026-11-28), so no sentence is gated on one.
-        hasUsableCheck: false,
         reviews: item ? (reviewsByItem.get(item.id) ?? []) : [],
         // Sentences already worked on before the mode was enabled stay open.
         introduced: membership.status !== 'unstarted' || walked.has(membership.sentenceId),

@@ -98,8 +98,6 @@ export interface SequentialSentenceStatus {
   position: number;
   accessible: boolean;
   reason?: UnlockReason;
-  /** True when this sentence has no usable meaning check (cannot be cleared, never blocks). */
-  waived: boolean;
   progress: UnlockProgress;
   /** The first locked sentence of the book — the one the learner is working toward. */
   isFrontier: boolean;
@@ -108,8 +106,6 @@ export interface SequentialSentenceStatus {
 export interface SequentialInputSentence {
   sentenceId: string;
   position: number;
-  /** Has a check with at least one usable distractor. */
-  hasUsableCheck: boolean;
   /** Reviews for this sentence's reading_in_context item (any order). */
   reviews: readonly Review[];
   /** Already studied before / outside this mode (analysis walkthrough done, reviews exist, …). */
@@ -155,7 +151,6 @@ export function computeSequentialStatus(
   for (let i = 0; i < ordered.length; i += 1) {
     const s = ordered[i]!;
     const progress = unlockProgress(qualifyingAttempts(s.reviews));
-    const waived = !s.hasUsableCheck;
     const groupKey = s.groupId ?? '';
     const before = previousInGroup.get(groupKey);
     let reason: UnlockReason | undefined;
@@ -170,7 +165,6 @@ export function computeSequentialStatus(
       position: s.position,
       accessible,
       reason,
-      waived,
       progress,
       isFrontier: false,
     };
