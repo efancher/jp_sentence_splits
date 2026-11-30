@@ -70,6 +70,16 @@ The items below retain unfinished work, optional refinements and future ideas.
   `20261103000000_phrase_shadow_events.sql` is applied to Supabase (confirmed
   2026-11-08).
 
+  **2026-11-30 read (`npm run diagnose:phrase-shadow`):** 370 events over 89 sentences on 23
+  days (40 sentences on more than one visit; median span 3.3 s): 293 Got it / 43 Close / 34
+  Not yet (79% Got it, self-rated, so likely generous). Chain vs cold (`diagnose:chunk-chain-outcomes`):
+  10 comparable pairs, 5 better / 3 same / 2 worse, Got it 2/10 cold vs 5/10 at the chain's end:
+  still anecdote. Step 2 below shipped as ordering only: `sentencesNeedingPhraseWork`
+  (`src/lib/phraseShadow.ts`) lifts a sentence whose latest phrase pass in the last 30 days was
+  Close/Not yet ahead of the weak-word and fewest-attempts order in `findShadowCandidates` (after
+  the 7-day cooldown); no phrase data or a latest Got it changes nothing. Not done: "all phrases
+  Got it makes the sentence more eligible", the measured timing/pitch join, a `/progress` panel.
+
   **Pick up after ~2 weeks of use:**
   1. Read the data read-only before changing any gate: `phrase_shadow` counts by
      outcome, how many sentences, events with an empty phrase text (no cached
@@ -100,6 +110,10 @@ The items below retain unfinished work, optional refinements and future ideas.
   - Read `npm run diagnose:chunk-chain-outcomes` (cold whole-sentence rating, asked
     on ~25% of runs, vs the chain's last rating per visit) once there are a few
     dozen cold pairs. Read-only evidence, not a gate.
+  - 2026-11-30 re-run: 11,117 clips with audio, 80% (8,842) still have no `reference_alignment`
+    row, 12% plan a chain; `backfill-reference-alignment.ts` reports 9,518 recordings to align
+    (nothing applied). It now aligns 10+ character sentences first (`scripts/lib/alignmentPriority.ts`);
+    the full run (aligner on the box, leaks, 8 GB) still needs the learner's go-ahead.
   - Alignment coverage is the main limit. `npm run diagnose:chunk-chain` (2026-11-08,
     5,369 clips): 67% had no `reference_alignment` row, including all 649 clips from
     the 2026-11-07/08 imports; of the rest, 743 clips (14%) planned a chain and 517
