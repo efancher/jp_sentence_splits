@@ -78,19 +78,15 @@ The items below retain unfinished work, optional refinements and future ideas.
   the 7-day cooldown); no phrase data or a latest Got it changes nothing. Not done: "all phrases
   Got it makes the sentence more eligible", the measured timing/pitch join, a `/progress` panel.
 
-  **Pick up after ~2 weeks of use:**
-  1. Read the data read-only before changing any gate: `phrase_shadow` counts by
-     outcome, how many sentences, events with an empty phrase text (no cached
-     alignment), and "Got it" against the measured timing/pitch of the same take
-     (that join is still not done). First read, 2026-11-08, was too thin to act
-     on: 36 events over 20 sentences in one book on 2 days, 25 Got it / 7 Close /
-     4 Not yet, median span 1.75 s, 12 sentences shadowed more than once, mostly
-     improving. Self-rated, so the Got it share may be generous.
-  2. Feed it into `findShadowCandidates`/the planner as ordering, not a gate: a
-     recent Not yet = phrase pass before the whole sentence, all phrases Got it =
-     sentence more eligible, no phrase data = today's behaviour (starved-gate
-     lesson). `phraseShadowsBySentence` (`src/lib/phraseShadow.ts`, rung events
-     included) is the reader of this data and is unused by the planner today.
+  **Still open for phrase shadowing:**
+  1. The measured join: "Got it" against the timing/pitch of the same take
+     (read-only evidence; the 2026-11-08 first read, 36 events over 20 sentences,
+     was too thin and is superseded by the 2026-11-30 read above). Also events with
+     an empty phrase text (no cached alignment).
+  2. Ordering follow-up: "all phrases Got it makes the sentence more eligible"
+     (never a gate; no phrase data = today's behaviour, the starved-gate lesson).
+     `phraseShadowsBySentence` (`src/lib/phraseShadow.ts`, rung events included)
+     is the reader of this data.
   3. Decide whether to turn the sentence-shadowing pause off.
   4. Open shortcuts and checks: a "Sound"-flag trigger for the "Shadow this
      phrase" shortcut (the reader offers it after "I didn't" on a word's Reading,
