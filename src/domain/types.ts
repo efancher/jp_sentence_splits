@@ -1273,7 +1273,7 @@ export type ReviewTroubleTag = 'reading' | 'meaning' | 'kanji' | 'sound';
 
 /**
  * One review's trouble tags. Append-only log synced as `review_trouble_logs`
- * (like `GameRound`), kept so tag usefulness can be judged across devices.
+ * kept so tag usefulness can be judged across devices.
  * Never read by FSRS: the rating stays the learner's explicit choice.
  */
 export interface ReviewTroubleLog {
@@ -1285,43 +1285,6 @@ export interface ReviewTroubleLog {
   tags: ReviewTroubleTag[];
   /** Follow-ups actually queued (a fresh try needs a completed walkthrough first). */
   queued: { freshTry: boolean; shadow: boolean };
-}
-
-export interface GameRoundItem {
-  /** The game's own item reference (Word Detective: a vocabularyItem id). */
-  ref: string;
-  correct: boolean;
-  /** Hints spent before answering (or giving up). */
-  cluesUsed: number;
-  wrongGuesses: number;
-  points: number;
-  /** Wall-clock ms from first showing the item to settling it. */
-  ms: number;
-  /**
-   * Per-sub-item outcomes for games where one item has several answers
-   * (Particle Puzzle: one per blank). `key` is what was being tested, `note`
-   * what the learner chose instead when wrong — the raw material for a
-   * per-particle weakness signal.
-   */
-  parts?: { key: string; correct: boolean; note?: string }[];
-  /** The learner's own verdict, for games that end on a self-rating (Sentence Growth). Never derived. */
-  selfRating?: 'hard' | 'ok' | 'easy';
-}
-
-/**
- * One finished round of a short game. Append-only usage log, synced as
- * `game_rounds`. The games were removed 2026-11-16: existing rows are kept and
- * still sync, but nothing writes or reads new ones in the app.
- */
-export interface GameRound {
-  id: string;
-  timestamp: string;
-  gameId: string;
-  /** The signal the picker actually used (post-fallback). */
-  signal: EffectiveGameSignal;
-  /** Eligible items available for `signal` when the round was built. */
-  poolSize: number;
-  items: GameRoundItem[];
 }
 
 /**

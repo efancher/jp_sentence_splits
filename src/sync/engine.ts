@@ -36,7 +36,6 @@ import {
   remoteToSentenceExtras,
   remoteToPitchDrillAttempt,
   remoteToReviewTroubleLog,
-  remoteToGameRound,
   remoteToSentenceLearningEvent,
   remoteToClauseQuestionFeedback,
   remoteToGlossDecision,
@@ -73,7 +72,7 @@ import {
   mergeSyncedSettings,
   SETTINGS_RECORD_ID,
 } from '../lib/settingsSync';
-import type { SyncEntity, SyncQueueItem, SyncRecordMeta } from './types';
+import { RETIRED_SYNC_ENTITIES, type SyncEntity, type SyncQueueItem, type SyncRecordMeta } from './types';
 
 const PULL_PAGE_SIZE = 500;
 /** Cap on `SyncMetaState.deferredPullEventIds` — past this, something is
@@ -187,7 +186,6 @@ const PUSH_TIER: Partial<Record<SyncEntity, number>> = {
   reviews: 3,
   pitch_drill_attempts: 3,
   review_trouble_logs: 3,
-  game_rounds: 3,
   sentence_learning_events: 3,
   gloss_decisions: 3,
   clause_question_feedback: 3,
@@ -1692,8 +1690,6 @@ function entityTable(entity: SyncEntity): Table<unknown, string> | undefined {
       return db.pitchDrillAttempts;
     case 'review_trouble_logs':
       return db.reviewTroubleLogs;
-    case 'game_rounds':
-      return db.gameRounds;
     case 'sentence_learning_events':
       return db.sentenceLearningEvents;
     case 'gloss_decisions':
@@ -1799,6 +1795,8 @@ export async function applyRemoteEventsBatch(
   const verdicts = { apply: 0, have: 0, defer: 0 };
   const entityCounts: Record<string, number> = {};
   for (const event of events) {
+    // Events for tables that no longer exist (see RETIRED_SYNC_ENTITIES) are skipped, not fetched.
+    if (RETIRED_SYNC_ENTITIES.has(String(event.entity))) continue;
     const entity = event.entity as SyncEntity;
     const recordId = String(event.record_id);
     const op = String(event.op);
@@ -1968,9 +1966,6 @@ async function applyRemoteDelete(
     case 'review_trouble_logs':
       await db.reviewTroubleLogs.delete(recordId);
       break;
-    case 'game_rounds':
-      await db.gameRounds.delete(recordId);
-      break;
     case 'sentence_learning_events':
       await db.sentenceLearningEvents.delete(recordId);
       break;
@@ -2133,9 +2128,6 @@ export async function applyRemoteUpsert(
     case 'review_trouble_logs':
       await db.reviewTroubleLogs.put(remoteToReviewTroubleLog(remote));
       break;
-    case 'game_rounds':
-      await db.gameRounds.put(remoteToGameRound(remote));
-      break;
     case 'sentence_learning_events':
       await db.sentenceLearningEvents.put(remoteToSentenceLearningEvent(remote));
       break;
@@ -2200,7 +2192,6 @@ export async function uploadAllLocalData(userId: string): Promise<void> {
   const chunkIssueReports = await db.chunkIssueReports.toArray();
   const pitchDrillAttempts = await db.pitchDrillAttempts.toArray();
   const reviewTroubleLogs = await db.reviewTroubleLogs.toArray();
-  const gameRounds = await db.gameRounds.toArray();
   const sentenceLearningEvents = await db.sentenceLearningEvents.toArray();
   const glossDecisions = await db.glossDecisions.toArray();
   const clauseQuestionFeedback = await db.clauseQuestionFeedback.toArray();
@@ -2276,9 +2267,6 @@ export async function uploadAllLocalData(userId: string): Promise<void> {
   }
   for (const log of reviewTroubleLogs) {
     await trackAndEnqueue('review_trouble_logs', log.id, log);
-  }
-  for (const round of gameRounds) {
-    await trackAndEnqueue('game_rounds', round.id, round);
   }
   for (const event of sentenceLearningEvents) {
     await trackAndEnqueue('sentence_learning_events', event.id, event);
@@ -2370,7 +2358,6 @@ export async function replaceLocalWithCloud(userId: string): Promise<void> {
       db.chunkIssueReports,
       db.pitchDrillAttempts,
       db.reviewTroubleLogs,
-      db.gameRounds,
       db.sentenceLearningEvents,
       db.glossDecisions,
       db.clauseQuestionFeedback,
@@ -2404,7 +2391,6 @@ export async function replaceLocalWithCloud(userId: string): Promise<void> {
       await db.chunkIssueReports.clear();
       await db.pitchDrillAttempts.clear();
       await db.reviewTroubleLogs.clear();
-      await db.gameRounds.clear();
       await db.sentenceLearningEvents.clear();
       await db.glossDecisions.clear();
       await db.clauseQuestionFeedback.clear();
@@ -2491,9 +2477,6 @@ export async function replaceLocalWithCloud(userId: string): Promise<void> {
   });
   await pullFullTable('review_trouble_logs', userId, async (rows) => {
     await db.reviewTroubleLogs.bulkPut(rows.map((r) => remoteToReviewTroubleLog(r)));
-  });
-  await pullFullTable('game_rounds', userId, async (rows) => {
-    await db.gameRounds.bulkPut(rows.map((r) => remoteToGameRound(r)));
   });
   await pullFullTable('sentence_learning_events', userId, async (rows) => {
     await db.sentenceLearningEvents.bulkPut(rows.map((r) => remoteToSentenceLearningEvent(r)));

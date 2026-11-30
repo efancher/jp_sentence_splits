@@ -220,9 +220,10 @@ saves a fresh one in the background. An in-memory cross-tap cache in
 `src/db/repo/passReads.ts` sits on top. When adding a planner read, route it through
 `plannerShared` + `loadSnapshot` and list its table in `SNAPSHOT_DEPS`.
 
-Short `/play` games were removed 2026-11-16. Their append-only `gameRounds`
-table stays and still syncs as `game_rounds` (owner RLS, insert/select only) so
-existing rows are kept; nothing writes new ones. Old planner sessions can hold
+Short `/play` games were removed 2026-11-16. Their append-only round log
+(`gameRounds` / `game_rounds`) was dropped 2026-11-30 (Dexie v31, migration
+`20261130000000_drop_game_rounds.sql`); leftover `game_rounds` sync events are
+ignored on pull (`RETIRED_SYNC_ENTITIES`). Old planner sessions can hold
 `targetKind: 'game'` steps, which `sessionStepTargetPath` maps to no page.
 
 ## Sentence-led flow & sequential study
@@ -284,7 +285,7 @@ Dexie table `sentenceLearningEvents` (synced as append-only `sentence_learning_e
 (opened, completed, target practice, compare uses viewed) with support used and a
 self-assessed outcome. They are deliberately separate from `Review`: they never
 create `StudyItem`s or touch FSRS, and and are not in backups (same
-precedent as `gameRounds`; adding either needs a migration decision).
+precedent as the removed game rounds; adding either needs a migration decision).
 `src/lib/sentenceLearning.ts` picks compare-use examples and summarises events.
 
 FSRS via [`ts-fsrs`](https://github.com/open-spaced-repetition/ts-fsrs) —

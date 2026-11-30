@@ -12,7 +12,6 @@ import type {
   SentenceExtras,
   PitchDrillAttempt,
   ReviewTroubleLog,
-  GameRound,
   SentenceLearningEvent,
   ClauseQuestionFeedback,
   GlossDecision,
@@ -57,7 +56,6 @@ export type LocalSyncPayload =
   | ChunkIssueReport
   | PitchDrillAttempt
   | ReviewTroubleLog
-  | GameRound
   | SentenceLearningEvent
   | GlossDecision
   | ClauseQuestionFeedback
@@ -1155,33 +1153,6 @@ export function remoteToReviewTroubleLog(row: Record<string, unknown>): ReviewTr
   };
 }
 
-export function gameRoundToRemote(round: GameRound, ownerId: string, version: number) {
-  return {
-    id: round.id,
-    owner_id: ownerId,
-    timestamp: round.timestamp,
-    game_id: round.gameId,
-    signal: round.signal,
-    pool_size: round.poolSize,
-    items: round.items,
-    created_at: round.timestamp,
-    updated_at: round.timestamp,
-    deleted_at: null,
-    version,
-  };
-}
-
-export function remoteToGameRound(row: Record<string, unknown>): GameRound {
-  return {
-    id: String(row.id),
-    timestamp: String(row.timestamp),
-    gameId: String(row.game_id),
-    signal: row.signal as GameRound['signal'],
-    poolSize: Number(row.pool_size),
-    items: (row.items as GameRound['items'] | null) ?? [],
-  };
-}
-
 export function sentenceLearningEventToRemote(event: SentenceLearningEvent, ownerId: string, version: number) {
   return {
     id: event.id,
@@ -1450,8 +1421,6 @@ export function toRemoteRow(
       return pitchDrillAttemptToRemote(payload as PitchDrillAttempt, ownerId, version);
     case 'review_trouble_logs':
       return reviewTroubleLogToRemote(payload as ReviewTroubleLog, ownerId, version);
-    case 'game_rounds':
-      return gameRoundToRemote(payload as GameRound, ownerId, version);
     case 'sentence_learning_events':
       return sentenceLearningEventToRemote(payload as SentenceLearningEvent, ownerId, version);
     case 'gloss_decisions':

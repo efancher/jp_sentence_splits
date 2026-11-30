@@ -1457,8 +1457,7 @@ The `/play` hub and its games (Word Detective, Particle Puzzle, Odd Ear Out,
 Verb Lego, Ear Tiles, Remix, Sentence Growth, Keystone, Homophone Hunt, Grammar
 Detective, Speaker Match, Then & Now), the planner's game breaks, Daily
 practice's game slots and the Progress "Games" panel were removed at the
-learner's request (unused). Existing `gameRounds` rows stay in Dexie and keep
-syncing as `game_rounds`; nothing writes new ones. Old planner sessions may
+learner's request (unused). The `gameRounds` store and `game_rounds` table were dropped 2026-11-30. Old planner sessions may
 still hold `targetKind: 'game'` steps, which now have no page. The word-only
 pitch clip loader the pitch drill and contrast examples use survives as
 `getPitchWordClips` (`src/lib/pitchWordClip.ts`); `src/lib/earTiles.ts` stays

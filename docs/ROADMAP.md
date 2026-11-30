@@ -24,13 +24,11 @@ The items below retain unfinished work, optional refinements and future ideas.
 ## In progress
 
 - **Open decisions carried from the repository-split handoff (2026-11-16).**
-  (1) Deleting stored game rounds (`gameRounds` / `game_rounds`) needs a
-  Supabase migration and permanently drops the data — deliberately left in
-  place until the learner decides. (2) Six locked git worktrees
-  (`docs-trim`, `fix-append-only-push-conflict`, `perf-coverage`,
-  `perf-large-episode`, `reader-tap-numeral-counters`,
-  `wordcheck-dictation-steps`) are held by live sessions with merged
-  branches; removal needs the learner's go-ahead (force-remove is destructive).
+  (1) Stored game rounds (`gameRounds` / `game_rounds`) were deleted 2026-11-30
+  with the learner's go-ahead (Dexie v31 + `20261130000000_drop_game_rounds.sql`).
+  (2) The six worktrees listed in the handoff no longer exist; the current
+  locked or stale worktrees are held by other sessions and are cleaned up from
+  the shared checkout, not from an isolated task worktree.
   (3) `research/gloss-clause-pilot` — the learner asked to wait on it.
   The `repository.ts` split these notes tracked is done except core; see
   `docs/ARCHITECTURE.md` for the current layout.
@@ -371,8 +369,8 @@ Unfinished work and optional extensions; completed behavior is in `AI_OVERVIEW.m
   it currently runs independently on relevant pushes and pull requests.
 
 - **Short games (`/play`) — dropped 2026-11-16.** The learner no longer used
-  them, so the hub, games, planner breaks and progress panel were removed. Stored
-  `game_rounds` rows are kept and still sync. The unbuilt extension ideas (queue
+  them, so the hub, games, planner breaks and progress panel were removed. The
+  stored `game_rounds` table was dropped 2026-11-30. The unbuilt extension ideas (queue
   misses for review, per-game timing, Verb Lego/Ear Tiles extensions, Draft Day,
   Pair Sort and others) are in this file at `863d01e` if games come back.
 

@@ -23,7 +23,6 @@ export type SyncEntity =
   | 'chunk_issue_reports'
   | 'pitch_drill_attempts'
   | 'review_trouble_logs'
-  | 'game_rounds'
   | 'sentence_learning_events'
   | 'gloss_decisions'
   | 'clause_question_feedback'
@@ -33,6 +32,9 @@ export type SyncEntity =
   | 'settings';
 
 export type SyncOperationType = 'upsert' | 'delete';
+
+/** Tables dropped from Supabase: leftover sync events for them are ignored on pull. */
+export const RETIRED_SYNC_ENTITIES: ReadonlySet<string> = new Set(['game_rounds']);
 
 export type SyncStatus =
   | 'local_only'

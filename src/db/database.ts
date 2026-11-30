@@ -10,7 +10,6 @@ import type {
   Book,
   BookSentence,
   CardIssueReport,
-  GameRound,
   ReviewTroubleLog,
   WordBoundaryLabel,
   SentenceLearningEvent,
@@ -147,7 +146,6 @@ export class GlossbookDatabase extends Dexie {
   // Free pitch-accent drill usage log (docs/STATUS.md), synced like reviews —
   // one row per scored target word per take on PitchAccentDrillPage.
   pitchDrillAttempts!: EntityTable<PitchDrillAttempt, 'id'>;
-  gameRounds!: EntityTable<GameRound, 'id'>;
   reviewTroubleLogs!: EntityTable<ReviewTroubleLog, 'id'>;
   // Hand-labelled word-boundary checks (docs/ROADMAP.md "Word-audio ground truth") —
   // device-local; exported to a file with the labelling page's "Save labels" button, never synced.
@@ -757,6 +755,12 @@ export class GlossbookDatabase extends Dexie {
     // Packed planner-read snapshots — local-only and purely additive.
     this.version(30).stores({
       plannerSnapshots: 'id, table',
+    });
+
+    // Short-game rounds were removed with the games (2026-11-16) and the synced
+    // `game_rounds` table is dropped, so the local store goes too.
+    this.version(31).stores({
+      gameRounds: null,
     });
   }
 }

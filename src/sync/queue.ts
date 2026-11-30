@@ -328,7 +328,6 @@ export const APPEND_ONLY_ENTITIES: ReadonlySet<SyncEntity> = new Set<SyncEntity>
   'reviews',
   'pitch_drill_attempts',
   'review_trouble_logs',
-  'game_rounds',
   'sentence_learning_events',
   'gloss_decisions',
   'clause_question_feedback',

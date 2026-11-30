@@ -900,8 +900,8 @@ export async function logPitchDrillAttempt(input: {
  * What today's "Daily practice" panel counts (`src/lib/dailyPractice.ts`):
  * scored pitch-drill words and finished game rounds since local midnight.
  * Both are logs the activities already write, so the panel needs no state of
- * its own. Both `gameRounds` and `pitchDrillAttempts` sync, so the counts
- * include rounds from other devices once they have arrived.
+ * its own. `pitchDrillAttempts` syncs, so the counts include takes from
+ * other devices once they have arrived.
  */
 export async function getDailyPracticeCounts(
   now: Date = new Date(),

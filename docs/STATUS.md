@@ -400,8 +400,8 @@ and possible extensions. This snapshot does not certify a live deployment.
   "Imported" mark after the book is deleted on purpose, and a re-import of an
   already committed episode is allowed, not blocked.
 - The short `/play` games (including Remix and Sentence Growth), planner game
-  breaks and the Progress "Games" panel were removed 2026-11-16 (unused). Stored
-  game rounds are kept and still sync (`game_rounds`); nothing writes new ones.
+  breaks and the Progress "Games" panel were removed 2026-11-16 (unused). The
+  stored game rounds were dropped 2026-11-30 (`game_rounds` table, Dexie store).
 - Shadowing includes native pitch preparation, phone-aligned mora targets,
   playback highlighting, pause-group rehearsal and cancellable listen–repeat.
   Attempt comparison uses measured contours; older attempts can have pitch
