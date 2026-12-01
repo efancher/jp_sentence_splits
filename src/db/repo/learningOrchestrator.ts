@@ -1856,6 +1856,13 @@ async function findShadowCandidates(
   const bookIdBySentenceId = new Map(bookSentences.map((item) => [item.sentenceId, item.bookId]));
   const weakWords = await getWeakWordSentenceSignal(sentenceIdsWithAudio, PLANNER_STRENGTH_CACHE_MS);
   const weakRank = new Map(weakWords.order.map((id, rank) => [id, rank]));
+  // Sentences walked through in a book come ahead of standalone imports (e.g. a podcast with hundreds of
+  // zero-attempt clips), so shadowing follows what the learner is actually studying.
+  const walkedIds = new Set(
+    (await readAllLearningEventsForPass())
+      .filter((event) => event.action === 'walkthrough_completed')
+      .map((event) => event.sentenceId),
+  );
 
   // Sentences containing a word the learner marked as hard in a chunk chain (lib/markedWords.ts). Only
   // read when a mark exists: finding them means scanning the sentence text.
@@ -1877,6 +1884,7 @@ async function findShadowCandidates(
       requested: requestedSentenceIds.has(sentenceId),
       shadowedToday: shadowedTodayIds.has(sentenceId),
       coolingDown: phraseCooldownIds.has(sentenceId),
+      walked: walkedIds.has(sentenceId),
       phraseStruggle: phraseStruggleIds.has(sentenceId),
       weakRank: weakRank.get(sentenceId),
     }))
@@ -1889,6 +1897,7 @@ async function findShadowCandidates(
       const bMarked = Boolean(b.markedSurface) && !b.coolingDown;
       if (aMarked !== bMarked) return aMarked ? -1 : 1;
       if (a.coolingDown !== b.coolingDown) return a.coolingDown ? 1 : -1;
+      if (a.walked !== b.walked) return a.walked ? -1 : 1;
       // A sentence whose last phrase pass was Close/Not yet (once past the cooldown) leads the rest.
       if (a.phraseStruggle !== b.phraseStruggle) return a.phraseStruggle ? -1 : 1;
       // Sentences covering the weakest words come next, in coverage order, ahead of the plain fewest-attempts fallback.

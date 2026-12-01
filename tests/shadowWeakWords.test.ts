@@ -102,6 +102,23 @@ describe('weak words steer shadowing candidates', () => {
     expect(input.shadowCandidates[1]!.reason).not.toContain('haven\'t stuck');
   });
 
+  it('puts walked-through sentences ahead of standalone imports, even when the import holds a weak word', async () => {
+    const book = await createBook({ title: 'Mixed' });
+    const imported = await shadowReadySentence(book, '怪我をしました。');
+    await linkFailedWord(imported.id, '怪我', 'けが');
+    const walked = await shadowReadySentence(book, '今日は雨です。');
+    await getDb().sentenceLearningEvents.put({
+      id: createId('event'),
+      sentenceId: walked.id,
+      bookId: book.id,
+      action: 'walkthrough_completed',
+      timestamp: new Date().toISOString(),
+    } as never);
+
+    const input = await getSessionPlannerInput(60);
+    expect(input.shadowCandidates.map((candidate) => candidate.sentenceId)).toEqual([walked.id, imported.id]);
+  });
+
   async function typedReadingFixture() {
     const db = getDb();
     const sentence = { ...makeSentence('本を読みます。'), inlineReading: '本[ほん]を読[よ]みます。' };
