@@ -154,6 +154,8 @@ export function ReaderPage() {
   const [walkthroughId, setWalkthroughId] = useState<string>();
   /** Why a tool that was just tapped could not open on a sentence (shown under it, so a tap never does nothing silently). */
   const [toolNotice, setToolNotice] = useState<{ sentenceId: string; text: string; missingAudio?: boolean } | undefined>();
+  /** Visits whose check was answered (Got it / Needed help). */
+  const [answeredVisits, setAnsweredVisits] = useState<ReadonlySet<string>>(new Set());
   /** The in-place study tool open on a sentence: a dictation blank (with its tile), a word-meaning check or an Ear Tiles round. */
   const [readerTool, setReaderTool] = useState<
     { sentenceId: string; kind: 'dictate'; tile: number; visitId: string } |
@@ -693,6 +695,7 @@ export function ReaderPage() {
 
   /** The learner's own call on a grammar pattern: evidence only. The pattern is not explained on screen when they judge. */
   function recordPatternFeedback(sentenceId: string, visitId: string, pattern: ReaderPattern, facet: 'spot' | 'use', outcome: ReaderToolOutcome) {
+    markAnswered(visitId);
     noteEvidence(sentenceId, `pattern:${pattern.patternId}`);
     void logSentenceLearningEvent({
       id: createId('sl_event'),
@@ -828,12 +831,18 @@ export function ReaderPage() {
   }
 
   /** The learner's own call from a reader tool, logged like every other lesson practice: evidence, never a rating. */
+  /** Visits whose check has been answered (Got it / Needed help): the translation and word list come back for them. */
+  function markAnswered(visitId: string) {
+    setAnsweredVisits((prev) => (prev.has(visitId) ? prev : new Set(prev).add(visitId)));
+  }
+
   function recordReaderTool(
     sentenceId: string,
     visitId: string,
     target: { kind: 'vocabulary' | 'expression'; key: string; label: string },
     outcome: ReaderToolOutcome,
   ) {
+    markAnswered(visitId);
     void logSentenceLearningEvent({
       id: createId('sl_event'),
       visitId,
@@ -1505,15 +1514,6 @@ export function ReaderPage() {
                         key={tool.visitId}
                         sentence={row.sentence}
                         expression={tool.expression}
-                        afterRecorded={(() => {
-                          const help = sentenceWordHelp(row.sentence.vocabularySuggestions, data.knownExpressions, data.savedMeanings);
-                          return (
-                            <div className="stack" style={{ gap: '0.25rem' }}>
-                              <div className="muted">{row.sentence.translation || '(no translation)'}</div>
-                              {help.allWords.length > 0 ? <WordGlossList words={help.allWords} /> : null}
-                            </div>
-                          );
-                        })()}
                         onRecord={(outcome, word) => {
                           // Evidence is keyed by vocabulary item; make just that item (no link, no card) when the word has none yet.
                           void (async () => {
@@ -1549,7 +1549,7 @@ export function ReaderPage() {
                   })()}
                   {(() => {
                     // A word check asks for a meaning the word help and translation would otherwise print right under it; Ear Tiles' word help would list the tiles.
-                    if ((readerTool?.kind === 'meaning' || readerTool?.kind === 'grammar' || readerTool?.kind === 'tiles' || (readerTool?.kind === 'recall' && !readerTool.revealed)) && readerTool.sentenceId === row.sentence.id) return null;
+                    if (((!answeredVisits.has(readerTool?.visitId ?? '') && (readerTool?.kind === 'meaning' || readerTool?.kind === 'grammar')) || readerTool?.kind === 'tiles' || (readerTool?.kind === 'recall' && !readerTool.revealed)) && readerTool.sentenceId === row.sentence.id) return null;
                     const help = sentenceWordHelp(row.sentence.vocabularySuggestions, data.knownExpressions, data.savedMeanings);
                     const override = wordHelpOverride.get(row.sentence.id);
                     const shown = override === 'all' ? help.allWords : override === 'none' ? [] : help.newWords;
@@ -1621,10 +1621,13 @@ export function ReaderPage() {
                       const help = sentenceWordHelp(row.sentence.vocabularySuggestions, data.knownExpressions, data.savedMeanings);
                       // Mostly-unknown sentences show their translation by default; the toggle flips the default either way.
                       const mostlyUnknown = help.total > 0 && help.unknownCount * 2 > help.total;
-                      const wordChecking = (readerTool?.kind === 'meaning' || readerTool?.kind === 'grammar' || (readerTool?.kind === 'recall' && !readerTool.revealed)) && readerTool.sentenceId === row.sentence.id;
+                      const answered = readerTool !== undefined && answeredVisits.has(readerTool.visitId);
+                      const wordChecking = ((!answered && (readerTool?.kind === 'meaning' || readerTool?.kind === 'grammar')) || (readerTool?.kind === 'recall' && !readerTool.revealed)) && readerTool.sentenceId === row.sentence.id;
+                      // An answered word, grammar, dictation or reading check shows the meaning too.
+                      const checkAnswered = answered && (readerTool.kind === 'meaning' || readerTool.kind === 'grammar' || readerTool.kind === 'dictate' || readerTool.kind === 'reading') && readerTool.sentenceId === row.sentence.id;
                       // A revealed Read check always shows the meaning, even for sentences made only of known words.
                       const readCheckRevealed = readerTool?.kind === 'recall' && readerTool.revealed && readerTool.sentenceId === row.sentence.id;
-                      const shown = readCheckRevealed || (!wordChecking && mostlyUnknown !== revealedTranslations.has(row.sentence.id));
+                      const shown = readCheckRevealed || checkAnswered || (!wordChecking && mostlyUnknown !== revealedTranslations.has(row.sentence.id));
                       return shown ? (
                         <>
                           <div className="muted">{row.sentence.translation || '(no translation)'}</div>
