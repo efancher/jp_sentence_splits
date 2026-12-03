@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { getGrammarCheckExample, getGrammarExamples, getWordMeaningCheckTarget, pickGrammarCheckPatternId, updateGrammarPattern, type GrammarCheckExample } from '../db/repository';
 import type { Sentence } from '../domain/types';
@@ -674,8 +674,11 @@ export function WordMeaningPanel({
   expression,
   onRecord,
   onClose,
+  afterRecorded,
 }: {
   sentence: Pick<Sentence, 'id' | 'japanese' | 'vocabularySuggestions'>;
+  /** Shown once the learner has answered Got it / Needed help (the sentence translation and word list). */
+  afterRecorded?: ReactNode;
   /** Ask about this word (dictionary form) instead of the weakest one, when the sentence has it. */
   expression?: string;
   onRecord: (outcome: ReaderToolOutcome, target: NonNullable<MeaningTarget>) => void;
@@ -728,10 +731,13 @@ export function WordMeaningPanel({
               <button type="button" onClick={() => { onRecord('needed_help', target); setRecorded(true); }}>Needed help</button>
             </div>
           ) : (
-            <div className="row" style={{ gap: '0.4rem', alignItems: 'center' }}>
-              <span className="muted">Recorded.</span>
-              <button type="button" onClick={onClose}>Close</button>
-            </div>
+            <>
+              {afterRecorded}
+              <div className="row" style={{ gap: '0.4rem', alignItems: 'center' }}>
+                <span className="muted">Recorded.</span>
+                <button type="button" onClick={onClose}>Close</button>
+              </div>
+            </>
           )}
         </div>
       )}

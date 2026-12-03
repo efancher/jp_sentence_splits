@@ -1505,6 +1505,15 @@ export function ReaderPage() {
                         key={tool.visitId}
                         sentence={row.sentence}
                         expression={tool.expression}
+                        afterRecorded={(() => {
+                          const help = sentenceWordHelp(row.sentence.vocabularySuggestions, data.knownExpressions, data.savedMeanings);
+                          return (
+                            <div className="stack" style={{ gap: '0.25rem' }}>
+                              <div className="muted">{row.sentence.translation || '(no translation)'}</div>
+                              {help.allWords.length > 0 ? <WordGlossList words={help.allWords} /> : null}
+                            </div>
+                          );
+                        })()}
                         onRecord={(outcome, word) => {
                           // Evidence is keyed by vocabulary item; make just that item (no link, no card) when the word has none yet.
                           void (async () => {
