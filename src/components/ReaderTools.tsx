@@ -7,6 +7,7 @@ import { gradeDictation, typedAsKana } from '../lib/dictationAnswer';
 import { lookupWordAlternatives, type WordAlternatives } from '../lib/wordAlternatives';
 import { FOLLOW_UP_CAUSE_LABEL, FOLLOW_UP_LABEL, FOLLOW_UP_PURPOSE, type FollowUpCause, type FollowUpTool } from '../lib/followUpOffer';
 import type { TileDictation } from '../lib/earTiles';
+import { GrammarExplanation } from './GrammarExplanation';
 
 /**
  * Study tools that act on the reader's focused sentence in place (docs/ROADMAP.md
@@ -625,6 +626,7 @@ export function GrammarCheckPanel({
             <strong className="jp">{target.name}</strong>
             {target.occurrenceExplanation || target.shortMeaning ? <> — {target.occurrenceExplanation || target.shortMeaning}</> : null}
           </p>
+          <GrammarExplanation pattern={{ id: target.patternId, canonicalName: target.name }} />
           {!recorded ? (
             <div className="row" style={{ gap: '0.4rem', alignItems: 'center' }}>
               <span className="muted">Did you have it?</span>

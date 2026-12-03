@@ -102,6 +102,7 @@
     "diagnose:word-check-transfer": "tsx scripts/diagnose-word-check-transfer.ts",
     "diagnose:chunk-chain": "tsx scripts/diagnose-chunk-chain.ts",
     "diagnose:phrase-shadow": "tsx scripts/diagnose-phrase-shadow.ts",
+    "fetch:grammar-reference-detail": "tsx scripts/fetch-grammar-reference-detail.ts",
     "diagnose:grammar-reference": "tsx scripts/diagnose-grammar-reference.ts",
     "vendor:openjlpt-grammar": "tsx scripts/vendor-openjlpt-grammar.ts",
     "merge:grammar-patterns": "tsx scripts/merge-grammar-patterns.ts",

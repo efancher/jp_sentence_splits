@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 
 import { getDb, removeSentenceGrammar, withoutUnseenAiLinks } from '../db/repository';
+import { GrammarExplanation } from './GrammarExplanation';
 
 /**
  * "Patterns here": the grammar patterns linked to a sentence, shown on the walkthrough's finish screen (so only
@@ -54,6 +55,7 @@ export function SentencePatterns({ sentenceId }: { sentenceId: string }) {
           {link.occurrenceExplanation || pattern.shortMeaning ? (
             <div className="muted">{link.occurrenceExplanation || pattern.shortMeaning}</div>
           ) : null}
+          <GrammarExplanation pattern={{ id: pattern.id, canonicalName: pattern.canonicalName, aliases: pattern.aliases }} />
           <div className="row" style={{ gap: '0.5rem' }}>
             {otherSentences > 0 ? (
               <span className="muted">

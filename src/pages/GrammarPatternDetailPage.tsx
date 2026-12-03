@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { GrammarExplanation } from '../components/GrammarExplanation';
 import { NativeAudioButton } from '../components/NativeAudioButton';
 import { PatternExamples } from '../components/PatternExamples';
 import {
@@ -308,6 +309,10 @@ export function GrammarPatternDetailPage() {
                 Also seen as: {data.pattern.aliases.join('、')}
               </div>
             ) : null}
+            <GrammarExplanation
+              pattern={{ id: data.pattern.id, canonicalName: data.pattern.canonicalName, aliases: data.pattern.aliases }}
+              defaultOpen
+            />
             <GrammarPatternFields pattern={data.pattern} />
           </>
         )}
