@@ -9,7 +9,7 @@ import {
   livePitchDisplayHalfSpan,
   LIVE_WAVEFORM_BUCKETS,
   MediaClockSmoother,
-  SHADOW_OUTPUT_LATENCY_SECONDS,
+  defaultOutputLatencySeconds,
   reportedOutputLatencySeconds,
   canonicalizeAudioBuffer,
   computePeaks,
@@ -67,6 +67,7 @@ export function LiveShadowWaveform({
   getLeadInRemainingMs,
   pitchScale = 'normalized',
   outputLatencySeconds,
+  inputLabel,
 }: {
   /**
    * 'normalized' (default) centres each voice on its own median; 'raw' plots both at their true absolute pitch
@@ -75,6 +76,8 @@ export function LiveShadowWaveform({
   pitchScale?: 'normalized' | 'raw';
   /** Manual override for how far the playhead trails the player's clock (headphone delay); omit to use the browser-reported delay, else a default. */
   outputLatencySeconds?: number;
+  /** Label of the mic in use, to tell wired from Bluetooth when picking the default delay. */
+  inputLabel?: string;
   referenceBlob: Blob;
   active: boolean;
   /** Current reference media time in seconds (shadow player clock). */
@@ -146,6 +149,8 @@ export function LiveShadowWaveform({
   const frameCountRef = useRef(0);
   const outputLatencyRef = useRef(outputLatencySeconds);
   const clockRef = useRef(new MediaClockSmoother());
+  const inputLabelRef = useRef(inputLabel);
+  inputLabelRef.current = inputLabel;
   outputLatencyRef.current = outputLatencySeconds;
   const getMediaTimeRef = useRef(getMediaTime);
   getMediaTimeRef.current = getMediaTime;
@@ -288,7 +293,7 @@ export function LiveShadowWaveform({
           const latency =
             outputLatencyRef.current ??
             reportedOutputLatencySeconds(analyser.context as { outputLatency?: number; baseLatency?: number }) ??
-            SHADOW_OUTPUT_LATENCY_SECONDS;
+            defaultOutputLatencySeconds(inputLabelRef.current);
           const smoothedMediaTime = clockRef.current.update(rawMediaTime, performance.now(), playbackRateRef.current);
           const latencyAdjusted = Math.max(0, smoothedMediaTime - latency);
           const mediaTime =

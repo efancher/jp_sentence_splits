@@ -95,6 +95,20 @@ export function livePitchDisplayHalfSpan(reference: ReadonlyArray<number | null>
  * you hear, not the earlier media clock.
  */
 export const SHADOW_OUTPUT_LATENCY_SECONDS = 0.18;
+/** Wired (USB / analog) monitoring: a few tens of ms rather than Bluetooth's 150-300. */
+export const SHADOW_WIRED_OUTPUT_LATENCY_SECONDS = 0.05;
+
+const BLUETOOTH_LABEL = /airpods|bluetooth|buds|beats|\bwh-|\bwf-|headset hands-?free|hfp/i;
+
+/**
+ * Best default output delay when the browser reports none: the mic's device label is the one hint Safari gives
+ * about the audio path (a USB mic with headphones plugged into it is wired; AirPods / Bluetooth headsets are not).
+ * Unknown labels keep the Bluetooth-sized guess.
+ */
+export function defaultOutputLatencySeconds(inputLabel: string | undefined): number {
+  if (!inputLabel) return SHADOW_OUTPUT_LATENCY_SECONDS;
+  return BLUETOOTH_LABEL.test(inputLabel) ? SHADOW_OUTPUT_LATENCY_SECONDS : SHADOW_WIRED_OUTPUT_LATENCY_SECONDS;
+}
 
 /**
  * Output delay the browser reports for the audio context (Chrome/Firefox include Bluetooth); Safari reports

@@ -481,6 +481,10 @@ export class ShadowingController {
     return this.shadowPlayer.currentTime();
   }
 
+  getShadowInputLabel(): string | undefined {
+    return this.shadowPlayer.getInputLabel();
+  }
+
   getShadowSampleRate(): number {
     return this.shadowPlayer.getSampleRate();
   }

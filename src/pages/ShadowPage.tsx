@@ -1087,6 +1087,7 @@ export function ShadowWorkspace({
           isHeld={shadowing.isShadowLoopInGap}
           analyser={shadowing.getShadowAnalyser()}
           sampleRate={shadowing.getShadowSampleRate()}
+          inputLabel={shadowing.getShadowInputLabel()}
           showWaveform={false}
           pitchScale={contourScale}
           outputLatencySeconds={playheadDelayMs === null ? undefined : playheadDelayMs / 1000}

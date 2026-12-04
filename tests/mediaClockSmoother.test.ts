@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MediaClockSmoother, reportedOutputLatencySeconds } from '../src/lib/waveform';
+import { MediaClockSmoother, defaultOutputLatencySeconds, reportedOutputLatencySeconds } from '../src/lib/waveform';
 
 describe('MediaClockSmoother', () => {
   it('turns a staircase clock into a steady ramp and snaps through a wrap', () => {
@@ -16,6 +16,12 @@ describe('MediaClockSmoother', () => {
       expect(out[i]! - out[i - 1]!).toBeLessThan(0.03);
     }
     expect(clock.update(0, 600)).toBe(0);
+  });
+
+  it('defaults to wired-sized delay unless the mic looks Bluetooth', () => {
+    expect(defaultOutputLatencySeconds('FIFINE Microphone')).toBe(0.05);
+    expect(defaultOutputLatencySeconds("Ed's AirPods Pro")).toBe(0.18);
+    expect(defaultOutputLatencySeconds(undefined)).toBe(0.18);
   });
 
   it('reports output latency only when the browser gives a sane value', () => {

@@ -2387,6 +2387,7 @@ function PitchAccentCard({
                   getMediaTime={shadowing.getShadowMediaTime}
                   analyser={shadowing.getShadowAnalyser()}
                   sampleRate={shadowing.getShadowSampleRate()}
+                  inputLabel={shadowing.getShadowInputLabel()}
                 />
               ) : null}
               {shadowing.error ? <p className="muted">{shadowing.error}</p> : null}

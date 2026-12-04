@@ -97,6 +97,10 @@ export function useShadowing() {
     () => shadowingController.getShadowLeadInRemainingMs(),
     [],
   );
+  const getShadowInputLabel = useCallback(
+    () => shadowingController.getShadowInputLabel(),
+    [],
+  );
   const getShadowSampleRate = useCallback(
     () => shadowingController.getShadowSampleRate(),
     [],
@@ -118,5 +122,6 @@ export function useShadowing() {
     isShadowLoopInGap,
     getShadowLeadInRemainingMs,
     getShadowSampleRate,
+    getShadowInputLabel,
   };
 }

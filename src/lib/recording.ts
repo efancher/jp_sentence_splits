@@ -302,6 +302,12 @@ export class ShadowReferencePlayer {
   private micSource?: MediaStreamAudioSourceNode;
   private elementSource?: MediaElementAudioSourceNode;
   private looping = false;
+  private inputLabel?: string;
+
+  /** Label of the mic track in use (device name), once started. */
+  getInputLabel(): string | undefined {
+    return this.inputLabel;
+  }
 
   currentTime(): number {
     return this.audio?.currentTime ?? 0;
@@ -361,6 +367,7 @@ export class ShadowReferencePlayer {
   ): Promise<void> {
     this.teardown();
     this.looping = Boolean(options?.loop);
+    this.inputLabel = stream.getAudioTracks?.()[0]?.label || undefined;
 
     // All the user-gesture-gated calls (AudioContext.resume, the first
     // audio.play) happen here, once — `start()` runs inside the tap that
