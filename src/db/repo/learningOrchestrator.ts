@@ -32,7 +32,8 @@ import {
   readCheckReason,
   sentencesDueForReadCheck,
 } from '../../lib/readCheck';
-import { markedSurfacesIn } from '../../lib/markedWords';
+import { MARKED_WORD_KEY_PREFIX, markedSurfacesIn } from '../../lib/markedWords';
+import { shadowRevisitDue, summarizeShadowPasses, type ShadowPass } from '../../lib/shadowSchedule';
 import { sentencesNeedingPhraseWork } from '../../lib/phraseShadow';
 import { withoutResetWalkthroughs } from '../../lib/sentenceLearning';
 import {
@@ -1777,6 +1778,23 @@ async function findTransferSentences(
 }
 
 /**
+ * Every saved whole-sentence attempt as (sentence, time) without loading the recordings: attempt rows carry
+ * the audio Blob, so the two index scans are read as keys and joined on the primary key.
+ */
+async function attemptPassesFromKeys(): Promise<ShadowPass[]> {
+  const db = getDb();
+  const [bySentence, byTime] = await Promise.all([
+    Promise.all([db.attempts.orderBy('sentenceId').primaryKeys(), db.attempts.orderBy('sentenceId').keys()]),
+    Promise.all([db.attempts.orderBy('createdAt').primaryKeys(), db.attempts.orderBy('createdAt').keys()]),
+  ]);
+  const sentenceByAttempt = new Map(bySentence[0].map((id, index) => [id as string, bySentence[1][index] as string]));
+  return byTime[0].flatMap((id, index) => {
+    const sentenceId = sentenceByAttempt.get(id as string);
+    return sentenceId ? [{ sentenceId, at: byTime[1][index] as string }] : [];
+  });
+}
+
+/**
  * Practice(shadowing) candidates: sentences with reference audio and the
  * fewest existing attempts, scoped to sentences actually in progress and
  * ready per getSentenceShadowingReadiness (user request, 2026-08-27) —
@@ -1813,10 +1831,8 @@ async function findShadowCandidates(
   const startOfTodayIso = startOfToday.toISOString();
   const phraseCooldownIso = new Date(startOfToday.getTime() - (PHRASE_SHADOW_COOLDOWN_DAYS - 1) * 86_400_000).toISOString();
   const phraseStruggleIso = new Date(startOfToday.getTime() - PHRASE_SHADOW_STRUGGLE_DAYS * 86_400_000).toISOString();
-  const [attemptSentenceIds, requestAttempts, bookSentences, todayAttempts, recentPhraseEvents, requestPhraseEvents] = await Promise.all([
-    sentenceIdsWithAudio.length <= ANY_OF_SCAN_THRESHOLD
-      ? db.attempts.where('sentenceId').anyOf(sentenceIdsWithAudio).keys()
-      : db.attempts.orderBy('sentenceId').keys(),
+  const [attemptPasses, requestAttempts, bookSentences, todayAttempts, recentPhraseEvents, requestPhraseEvents, allEvents] = await Promise.all([
+    attemptPassesFromKeys(),
     requestIds.length ? db.attempts.where('sentenceId').anyOf(requestIds).toArray() : Promise.resolve([]),
     bookSentencesForSentences(sentenceIdsWithAudio),
     db.attempts.where('createdAt').aboveOrEqual(startOfTodayIso).toArray(),
@@ -1833,6 +1849,7 @@ async function findShadowCandidates(
           .filter((event) => event.action === 'phrase_shadow')
           .toArray()
       : Promise.resolve([]),
+    readAllLearningEventsForPass(),
   ]);
   const todayPhraseEvents = recentPhraseEvents.filter((event) => event.timestamp >= startOfTodayIso);
   // Sentences whose latest phrase pass was a Close or Not yet. Ordering only: no phrase data, or a
@@ -1850,11 +1867,20 @@ async function findShadowCandidates(
     ...todayPhraseEvents.map((event) => event.sentenceId),
   ]);
   const wantedSentenceIds = new Set(sentenceIdsWithAudio);
-  const attemptCountBySentenceId = new Map<string, number>();
-  for (const sentenceId of attemptSentenceIds as string[]) {
-    if (!wantedSentenceIds.has(sentenceId)) continue;
-    attemptCountBySentenceId.set(sentenceId, (attemptCountBySentenceId.get(sentenceId) ?? 0) + 1);
-  }
+  // Shadowing works like Learn: a sentence is new until it has been shadowed (a recording, a phrase pass
+  // or a chunk chain; marking a hard word is not a pass), then it leaves the pool until a spaced revisit is due.
+  const nowDate = new Date();
+  const history = summarizeShadowPasses([
+    ...attemptPasses.filter((pass) => wantedSentenceIds.has(pass.sentenceId)),
+    ...allEvents
+      .filter(
+        (event) =>
+          event.action === 'phrase_shadow' &&
+          wantedSentenceIds.has(event.sentenceId) &&
+          !event.target?.key?.startsWith(MARKED_WORD_KEY_PREFIX),
+      )
+      .map((event) => ({ sentenceId: event.sentenceId, at: event.timestamp })),
+  ]);
   // A "sound" trouble tag stays pending until a shadowing attempt or a phrase/chunk-chain pass is saved after it.
   const requestedSentenceIds = new Set(
     Object.entries(shadowRequests)
@@ -1892,7 +1918,8 @@ async function findShadowCandidates(
     .map((sentenceId) => ({
       markedSurface: markedBySentenceId.get(sentenceId),
       sentenceId,
-      attemptCount: attemptCountBySentenceId.get(sentenceId) ?? 0,
+      passDays: history.get(sentenceId)?.days ?? 0,
+      revisitDue: shadowRevisitDue(history.get(sentenceId), nowDate),
       requested: requestedSentenceIds.has(sentenceId),
       shadowedToday: shadowedTodayIds.has(sentenceId),
       coolingDown: phraseCooldownIds.has(sentenceId),
@@ -1901,6 +1928,14 @@ async function findShadowCandidates(
       weakRank: weakRank.get(sentenceId),
     }))
     .filter((candidate) => !snoozedSentenceIds.has(candidate.sentenceId))
+    // Shadowed and not yet due again: out of the pool (a pending sound flag or a marked word still brings it back).
+    .filter(
+      (candidate) =>
+        candidate.passDays === 0 ||
+        candidate.revisitDue ||
+        candidate.requested ||
+        (Boolean(candidate.markedSurface) && !candidate.coolingDown),
+    )
     .sort((a, b) => {
       if (a.requested !== b.requested) return a.requested ? -1 : 1;
       if (a.shadowedToday !== b.shadowedToday) return a.shadowedToday ? 1 : -1;
@@ -1909,6 +1944,8 @@ async function findShadowCandidates(
       const bMarked = Boolean(b.markedSurface) && !b.coolingDown;
       if (aMarked !== bMarked) return aMarked ? -1 : 1;
       if (a.coolingDown !== b.coolingDown) return a.coolingDown ? 1 : -1;
+      // New sentences before spaced revisits, as Learn offers new ones first.
+      if ((a.passDays === 0) !== (b.passDays === 0)) return a.passDays === 0 ? -1 : 1;
       if (a.walked !== b.walked) return a.walked ? -1 : 1;
       // A sentence whose last phrase pass was Close/Not yet (once past the cooldown) leads the rest.
       if (a.phraseStruggle !== b.phraseStruggle) return a.phraseStruggle ? -1 : 1;
@@ -1918,7 +1955,7 @@ async function findShadowCandidates(
         if (b.weakRank === undefined) return -1;
         return a.weakRank - b.weakRank;
       }
-      return a.attemptCount - b.attemptCount;
+      return a.passDays - b.passDays;
     });
   // Sentence rows are large; fetch them only for the front of the ranking (a few spare cover any orphans).
   const shortlist = ranked.slice(0, limit * 3);
@@ -1934,12 +1971,12 @@ async function findShadowCandidates(
         bookId: bookIdBySentenceId.get(candidate.sentenceId),
         label: candidate.sentence.japanese.slice(0, 24),
         reason: candidate.requested
-          ? `You flagged the sound in review — ${shadowAttemptSummary(candidate.attemptCount).toLowerCase()}`
+          ? `You flagged the sound in review — ${shadowAttemptSummary(candidate.passDays).toLowerCase()}`
           : candidate.markedSurface
-          ? `Has a word you marked as hard: ${candidate.markedSurface} — ${shadowAttemptSummary(candidate.attemptCount).toLowerCase()}`
+          ? `Has a word you marked as hard: ${candidate.markedSurface} — ${shadowAttemptSummary(candidate.passDays).toLowerCase()}`
           : weakLabels.length > 0
-          ? `Practises words that haven't stuck: ${weakLabels.join('、')} — ${shadowAttemptSummary(candidate.attemptCount).toLowerCase()}`
-          : shadowAttemptSummary(candidate.attemptCount),
+          ? `Practises words that haven't stuck: ${weakLabels.join('、')} — ${shadowAttemptSummary(candidate.passDays).toLowerCase()}`
+          : shadowAttemptSummary(candidate.passDays),
       };
     });
 }

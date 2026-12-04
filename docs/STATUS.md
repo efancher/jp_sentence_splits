@@ -194,7 +194,8 @@ and possible extensions. This snapshot does not certify a live deployment.
   or crediting cards. Reading/Meaning/Kanji queue a Fresh try (walked-through
   sentences only; otherwise nothing is queued, the sentence is still a first
   lesson); Sound puts the sentence first in shadow candidates until a shadowing
-  attempt is saved after the flag (`settings.shadowRequests`). Tag use is logged
+  attempt, phrase pass or chunk chain is saved after the flag (`settings.shadowRequests`;
+  phrase/chain passes log events, not attempts, and used to leave the flag pending forever). Tag use is logged
   in the append-only `reviewTroubleLogs` table, synced as `review_trouble_logs`
   (migration `20261112000000`; not in backups), so tags follow the learner
   between devices. The `/progress` "Review trouble tags" panel
@@ -232,6 +233,11 @@ and possible extensions. This snapshot does not certify a live deployment.
   the most-reviewed card each on 2026-11-01 (`npm run retire:extra-dictation-tiles`:
   38 of 48 soft-deleted, reviews untouched; applied to the production database,
   reversible by clearing `deleted_at`).
+- Planned shadowing works like Learn (2026-12-04, `lib/shadowSchedule.ts`): a sentence is new until
+  shadowed (recording, phrase pass or chunk chain; marking a word does not count), then leaves the
+  pool until a spaced revisit is due (3, 7, 14, 30 days). A sound flag or an active marked word still
+  brings it back; new sentences sort before revisits. With nothing new or due the planner drafts no
+  shadowing steps and the minutes go to other buckets.
 - Shadowing candidates are ordered by walked-through sentences first (2026-12-01, so
   zero-attempt standalone imports like Slow Japanese no longer crowd out the books being
   walked), then weak vocabulary after explicit sound flags,

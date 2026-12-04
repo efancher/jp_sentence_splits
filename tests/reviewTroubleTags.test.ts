@@ -187,6 +187,21 @@ describe('recordReviewTroubleTags', () => {
     expect(plan.shadowCandidates.find((c) => c.sentenceId === flagged.id)?.reason ?? '').not.toMatch(/^You flagged the sound/);
   });
 
+  it('plans shadowing like Learn: shadowed sentences leave the pool until a spaced revisit is due', async () => {
+    const book = await createBook({ title: 'Shadow Spacing' });
+    const shadowed = await shadowReadySentence(book, '彼は忙しいです。');
+    const fresh = await shadowReadySentence(book, '今日は雨です。');
+    const blob = new Blob(['x'], { type: 'audio/webm' });
+    const attempt = await saveAttempt({ sentenceId: shadowed.id, blob, mimeType: 'audio/webm', durationMs: 100 });
+    // Shadowed yesterday: out of the pool, only the new sentence is offered.
+    await getDb().attempts.update(attempt.id, { createdAt: new Date(Date.now() - 86_400_000).toISOString() });
+    expect((await getSessionPlannerInput(60)).shadowCandidates.map((c) => c.sentenceId)).toEqual([fresh.id]);
+
+    // Four days on, the first spaced revisit is due, behind the still-new sentence.
+    await getDb().attempts.update(attempt.id, { createdAt: new Date(Date.now() - 4 * 86_400_000).toISOString() });
+    expect((await getSessionPlannerInput(60)).shadowCandidates.map((c) => c.sentenceId)).toEqual([fresh.id, shadowed.id]);
+  });
+
   it('reports tags, queued follow-ups and the next review from stored data', async () => {
     const book = await createBook({ title: 'Report' });
     const sentence = makeSentence('猫が寝ています。');

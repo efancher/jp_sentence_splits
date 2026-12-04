@@ -474,8 +474,9 @@ describe('Learning Orchestrator repository layer', () => {
 
     // Candidate order, not step order: the plan groups a shadow step with its sentence's lesson.
     const order = (await getSessionPlannerInput(60)).shadowCandidates.map((candidate) => candidate.sentenceId);
-    expect(order[0]).not.toBe(done);
-    expect(order).toContain(done);
+    // Shadowed today, so it leaves the pool until a spaced revisit is due; the others are still offered.
+    expect(order).not.toContain(done);
+    expect(new Set(order)).toEqual(new Set(sentences.map((s) => s.id).filter((id) => id !== done)));
   });
 
   it('shadows a walked-through sentence even when its book membership is still unstarted', async () => {
