@@ -162,6 +162,31 @@ describe('recordReviewTroubleTags', () => {
     expect(cleared.shadowCandidates[0]?.sentenceId).toBe(first.id);
   });
 
+  it('a phrase or chunk-chain shadow also clears a sound tag', async () => {
+    const book = await createBook({ title: 'Phrase Clears Tag' });
+    const first = await shadowReadySentence(book, '彼は忙しいです。');
+    const flagged = await shadowReadySentence(book, '今日は雨です。');
+    const blob = new Blob(['x'], { type: 'audio/webm' });
+    await saveAttempt({ sentenceId: flagged.id, blob, mimeType: 'audio/webm', durationMs: 100 });
+    await saveAttempt({ sentenceId: flagged.id, blob, mimeType: 'audio/webm', durationMs: 100 });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const item = await ensureStudyItem('sentence', flagged.id, 'reading_in_context');
+    await recordReviewTroubleTags({ studyItemId: item.id, sentenceId: flagged.id, rating: 'hard', tags: ['sound'] });
+    expect((await getSessionPlannerInput(60)).shadowCandidates[0]?.sentenceId).toBe(flagged.id);
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await logSentenceLearningEvent({
+      sentenceId: flagged.id,
+      bookId: book.id,
+      action: 'phrase_shadow',
+      outcome: 'got_it',
+      target: { kind: 'expression', key: 'chain-rung:0', label: '雨です' },
+    });
+    const plan = await getSessionPlannerInput(60);
+    expect(plan.shadowCandidates[0]?.sentenceId).toBe(first.id);
+    expect(plan.shadowCandidates.find((c) => c.sentenceId === flagged.id)?.reason ?? '').not.toMatch(/^You flagged the sound/);
+  });
+
   it('reports tags, queued follow-ups and the next review from stored data', async () => {
     const book = await createBook({ title: 'Report' });
     const sentence = makeSentence('猫が寝ています。');

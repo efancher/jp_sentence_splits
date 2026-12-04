@@ -1813,7 +1813,7 @@ async function findShadowCandidates(
   const startOfTodayIso = startOfToday.toISOString();
   const phraseCooldownIso = new Date(startOfToday.getTime() - (PHRASE_SHADOW_COOLDOWN_DAYS - 1) * 86_400_000).toISOString();
   const phraseStruggleIso = new Date(startOfToday.getTime() - PHRASE_SHADOW_STRUGGLE_DAYS * 86_400_000).toISOString();
-  const [attemptSentenceIds, requestAttempts, bookSentences, todayAttempts, recentPhraseEvents] = await Promise.all([
+  const [attemptSentenceIds, requestAttempts, bookSentences, todayAttempts, recentPhraseEvents, requestPhraseEvents] = await Promise.all([
     sentenceIdsWithAudio.length <= ANY_OF_SCAN_THRESHOLD
       ? db.attempts.where('sentenceId').anyOf(sentenceIdsWithAudio).keys()
       : db.attempts.orderBy('sentenceId').keys(),
@@ -1825,6 +1825,14 @@ async function findShadowCandidates(
       .aboveOrEqual(phraseStruggleIso)
       .filter((event) => event.action === 'phrase_shadow')
       .toArray(),
+    // Phrase shadows and chunk chains log events, not attempts, so they must clear a "sound" flag too.
+    requestIds.length
+      ? db.sentenceLearningEvents
+          .where('sentenceId')
+          .anyOf(requestIds)
+          .filter((event) => event.action === 'phrase_shadow')
+          .toArray()
+      : Promise.resolve([]),
   ]);
   const todayPhraseEvents = recentPhraseEvents.filter((event) => event.timestamp >= startOfTodayIso);
   // Sentences whose latest phrase pass was a Close or Not yet. Ordering only: no phrase data, or a
@@ -1847,10 +1855,14 @@ async function findShadowCandidates(
     if (!wantedSentenceIds.has(sentenceId)) continue;
     attemptCountBySentenceId.set(sentenceId, (attemptCountBySentenceId.get(sentenceId) ?? 0) + 1);
   }
-  // A "sound" trouble tag stays pending until a shadowing attempt is saved after it.
+  // A "sound" trouble tag stays pending until a shadowing attempt or a phrase/chunk-chain pass is saved after it.
   const requestedSentenceIds = new Set(
     Object.entries(shadowRequests)
-      .filter(([id, at]) => !requestAttempts.some((attempt) => attempt.sentenceId === id && attempt.createdAt > at))
+      .filter(
+        ([id, at]) =>
+          !requestAttempts.some((attempt) => attempt.sentenceId === id && attempt.createdAt > at) &&
+          !requestPhraseEvents.some((event) => event.sentenceId === id && event.timestamp > at),
+      )
       .map(([id]) => id),
   );
   const bookIdBySentenceId = new Map(bookSentences.map((item) => [item.sentenceId, item.bookId]));
