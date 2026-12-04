@@ -64,12 +64,15 @@ export function LiveShadowWaveform({
   playbackRate,
   getLeadInRemainingMs,
   pitchScale = 'normalized',
+  outputLatencySeconds = SHADOW_OUTPUT_LATENCY_SECONDS,
 }: {
   /**
    * 'normalized' (default) centres each voice on its own median; 'raw' plots both at their true absolute pitch
    * (Hz on a log axis) with no per-speaker centring.
    */
   pitchScale?: 'normalized' | 'raw';
+  /** How far the playhead trails the player's clock to match what is heard (headphone delay); varies by device. */
+  outputLatencySeconds?: number;
   referenceBlob: Blob;
   active: boolean;
   /** Current reference media time in seconds (shadow player clock). */
@@ -139,6 +142,8 @@ export function LiveShadowWaveform({
   const referenceMagnitudeRef = useRef(0);
   const rafRef = useRef<number | undefined>(undefined);
   const frameCountRef = useRef(0);
+  const outputLatencyRef = useRef(outputLatencySeconds);
+  outputLatencyRef.current = outputLatencySeconds;
   const getMediaTimeRef = useRef(getMediaTime);
   getMediaTimeRef.current = getMediaTime;
   const isHeldRef = useRef(isHeld);
@@ -276,7 +281,7 @@ export function LiveShadowWaveform({
           // Shift left by output latency so drawing tracks what you hear over AirPods,
           // then rebase onto the cropped range's own clock (getMediaTime() still
           // reports position in the *full* clip, not the zoomed-in word span).
-          const latencyAdjusted = Math.max(0, rawMediaTime - SHADOW_OUTPUT_LATENCY_SECONDS);
+          const latencyAdjusted = Math.max(0, rawMediaTime - outputLatencyRef.current);
           const mediaTime =
             rangeStartMs !== undefined ? Math.max(0, latencyAdjusted - rangeStartMs / 1000) : latencyAdjusted;
           index = nativeIndex(win, Math.min(1, Math.max(0, mediaTime / durationSeconds)));
