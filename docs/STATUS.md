@@ -238,6 +238,10 @@ and possible extensions. This snapshot does not certify a live deployment.
   pool until a spaced revisit is due (3, 7, 14, 30 days). A sound flag or an active marked word still
   brings it back; new sentences sort before revisits. With nothing new or due the planner drafts no
   shadowing steps and the minutes go to other buckets.
+- The shadowing tool's sentence follows the reader's text mode (2026-12-04, `lib/readerTextMode.ts`,
+  `ShadowSentenceText`): furigana on new words / plain / furigana / reading-only, changing live with
+  the reader's rail button; the phrase highlight is kept and plain text is the fallback when the
+  inline reading doesn't line up.
 - Shadowing candidates are ordered by walked-through sentences first (2026-12-01, so
   zero-attempt standalone imports like Slow Japanese no longer crowd out the books being
   walked), then weak vocabulary after explicit sound flags,

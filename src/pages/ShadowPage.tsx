@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
@@ -23,6 +24,8 @@ import {
   deleteAttempt,
   deleteSentenceCascade,
   getDb,
+  getSavedWordStatus,
+  getStrengthKnownExpressions,
   listAttemptAnalysisSummariesForSentence,
   listAttemptsForSentence,
   rateAttempt,
@@ -33,8 +36,10 @@ import {
   suggestPhraseShadow,
   updateSettings,
 } from '../db/repository';
-import type { Attempt, AttemptRating } from '../domain/types';
+import type { Attempt, AttemptRating, Sentence } from '../domain/types';
 import { useShadowing } from '../hooks/useShadowing';
+import { newWordSegments } from '../lib/newWordFurigana';
+import { useReaderTextMode, type ReaderTextMode } from '../lib/readerTextMode';
 import { getSentenceReadingForMora, segmentIntoMorae, type MoraUnit } from '../lib/mora';
 import { buildHistoryDisplay } from '../lib/pronunciationHistory';
 import {
@@ -52,6 +57,58 @@ const RATINGS: { value: AttemptRating; label: string }[] = [
   { value: 'worse', label: 'Worse' },
   { value: 'unsure', label: 'Unsure' },
 ];
+
+const EMPTY_KNOWN: ReadonlySet<string> = new Set();
+
+/** The sentence in the reader's text mode, with the practised phrase highlighted. Falls back to plain when the reading doesn't line up. */
+export function ShadowSentenceText({
+  sentence,
+  mode,
+  known,
+  highlight,
+}: {
+  sentence: Sentence;
+  mode: ReaderTextMode;
+  known: ReadonlySet<string>;
+  highlight: { start: number; end: number } | null | undefined;
+}) {
+  const { japanese } = sentence;
+  const mark = (start: number, end: number, body: ReactNode) =>
+    highlight && start < highlight.end && end > highlight.start ? (
+      <span className="pa-marked" data-testid="phrase-highlight">{body}</span>
+    ) : (
+      body
+    );
+  if (mode === 'furigana' || mode === 'new') {
+    const segments = newWordSegments(japanese, sentence.inlineReading, sentence.vocabularySuggestions, mode === 'new' ? known : new Set());
+    if (segments) {
+      return (
+        <span lang="ja">
+          {segments.map((segment, index) => {
+            const body =
+              segment.kind === 'ruby' && segment.reading ? (
+                <ruby>{segment.base}<rp>(</rp><rt>{segment.reading}</rt><rp>)</rp></ruby>
+              ) : (
+                segment.base
+              );
+            return <span key={index}>{mark(segment.start, segment.end, body)}</span>;
+          })}
+        </span>
+      );
+    }
+  }
+  if (mode === 'reading' && sentence.readingOnly) return <>{sentence.readingOnly}</>;
+  if (highlight) {
+    return (
+      <>
+        {japanese.slice(0, highlight.start)}
+        <span className="pa-marked" data-testid="phrase-highlight">{japanese.slice(highlight.start, highlight.end)}</span>
+        {japanese.slice(highlight.end)}
+      </>
+    );
+  }
+  return <>{japanese}</>;
+}
 
 const SHADOW_LAYOUT_KEY = 'satori-glossbook:shadow-layout';
 /** Per-sentence contour wrap point (seconds per row), device-local: `{ [sentenceId]: seconds }`. */
@@ -504,6 +561,18 @@ export function ShadowWorkspace({
     setLoopWindow((prev) => prev ?? range);
     setTargetRange((prev) => prev ?? range);
   }, [mode, suggestedPhrase, sentenceId]);
+
+  // The shadowed sentence follows the reader's text mode (rail button): furigana on new words, plain, furigana or reading-only.
+  const textMode = useReaderTextMode();
+  const knownExpressions = useLiveQuery(
+    async () => {
+      if (textMode !== 'new' || !data?.sentence) return new Set<string>();
+      const expressions = data.sentence.vocabularySuggestions.map((span) => span.expression);
+      const [status, byStrength] = await Promise.all([getSavedWordStatus(expressions, { skipStrength: true }), getStrengthKnownExpressions(expressions)]);
+      return new Set([...status.knownExpressions, ...byStrength]);
+    },
+    [textMode, data?.sentence],
+  );
 
   if (!data?.sentence) return <p className="muted">Loading…</p>;
 
@@ -961,16 +1030,13 @@ export function ShadowWorkspace({
         <div className="jp jp-lg" aria-label="Sentence being shadowed">
           {showMeaningInstead && sentence.translation ? (
             sentence.translation
-          ) : highlightChars ? (
-            <>
-              {sentence.japanese.slice(0, highlightChars.start)}
-              <span className="pa-marked" data-testid="phrase-highlight">
-                {sentence.japanese.slice(highlightChars.start, highlightChars.end)}
-              </span>
-              {sentence.japanese.slice(highlightChars.end)}
-            </>
           ) : (
-            sentence.japanese
+            <ShadowSentenceText
+              sentence={sentence}
+              mode={textMode}
+              known={knownExpressions ?? EMPTY_KNOWN}
+              highlight={highlightChars}
+            />
           )}
         </div>
       ) : null}

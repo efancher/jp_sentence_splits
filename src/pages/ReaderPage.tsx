@@ -51,10 +51,11 @@ import { WordGlossList, type CompareAids } from '../components/TargetLessonCard'
 import { ensureDefaultBookChapter, getDb, getEpisodeFocus, getSavedWordStatus, getReaderEvidenceLevels, getStrengthKnownExpressions, readRowsByKeys, readSentenceAudioForSentences, listSentenceLearningEvents, logGlossDecision, logSentenceLearningEvent, resetSentenceWalkthrough, ensureVocabularyItem, getWordMeaningCheckTarget, getReadingCheckTarget, READER_STRENGTH_CACHE_MS, readSettings, updateSettings, withoutUnseenAiLinks, loadOtherWordContexts } from '../db/repository';
 import type { WordContext } from '../lib/wordContexts';
 import { registerReportContext } from '../lib/reportContext';
-import type { BookSentence, Sentence, SentenceAudio, StructureDraftChunk, TextDisplayMode } from '../domain/types';
+import type { BookSentence, Sentence, SentenceAudio, StructureDraftChunk } from '../domain/types';
 import { useNativeAudio } from '../hooks/useNativeAudio';
 import { FuriganaText } from '../lib/furigana';
 import { newWordSegments } from '../lib/newWordFurigana';
+import { storedTextMode, storeTextMode, TEXT_MODE_GLYPHS, TEXT_MODE_LABELS, TEXT_MODE_ORDER, type ReaderTextMode } from '../lib/readerTextMode';
 import type { EpisodeFocusTarget } from '../lib/episodeFocus';
 import type { EvidenceLevel } from '../lib/wordStrength';
 import { isPreparationStale } from '../lib/episodePreparation';
@@ -77,26 +78,6 @@ const ShadowWorkspace = lazy(() => import('./ShadowPage').then((module) => ({ de
  * `Review` row, no FSRS, no self-rating, same treatment as `ShadowPage`/`/play`.
  */
 const READER_LAYOUT_KEY = 'satori-glossbook:reader-layout';
-const READER_TEXT_MODE_KEY = 'satori-glossbook:reader-text-mode';
-type ReaderTextMode = TextDisplayMode | 'new';
-const TEXT_MODE_ORDER: ReaderTextMode[] = ['new', 'plain', 'furigana', 'reading'];
-const TEXT_MODE_LABELS: Record<ReaderTextMode, string> = {
-  new: 'Furigana on new words',
-  plain: 'Plain Japanese',
-  furigana: 'Furigana',
-  reading: 'Reading-only',
-};
-const TEXT_MODE_GLYPHS: Record<ReaderTextMode, string> = { new: 'ふ新', plain: '文', furigana: 'ふ', reading: 'あ' };
-
-function storedTextMode(): ReaderTextMode | undefined {
-  try {
-    const value = localStorage.getItem(READER_TEXT_MODE_KEY);
-    return TEXT_MODE_ORDER.find((mode) => mode === value);
-  } catch {
-    return undefined;
-  }
-}
-
 const NO_AUDIO_ROWS: SentenceAudio[] = [];
 
 export function ReaderPage() {
@@ -131,7 +112,7 @@ export function ReaderPage() {
   const [displayMode, setDisplayModeState] = useState<ReaderTextMode>(() => storedTextMode() ?? 'new');
   function setDisplayMode(mode: ReaderTextMode) {
     setDisplayModeState(mode);
-    try { localStorage.setItem(READER_TEXT_MODE_KEY, mode); } catch { /* storage unavailable */ }
+    storeTextMode(mode);
   }
   const [playbackRate, setPlaybackRate] = useState(1);
   const [activeIndex, setActiveIndex] = useState(-1);
