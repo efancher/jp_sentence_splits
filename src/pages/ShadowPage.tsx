@@ -40,7 +40,6 @@ import type { Attempt, AttemptRating, Sentence } from '../domain/types';
 import { useShadowing } from '../hooks/useShadowing';
 import { newWordSegments } from '../lib/newWordFurigana';
 import { useReaderTextMode, type ReaderTextMode } from '../lib/readerTextMode';
-import { SHADOW_OUTPUT_LATENCY_SECONDS } from '../lib/waveform';
 import { getSentenceReadingForMora, segmentIntoMorae, type MoraUnit } from '../lib/mora';
 import { buildHistoryDisplay } from '../lib/pronunciationHistory';
 import {
@@ -119,13 +118,14 @@ const DEFAULT_CONTOUR_WRAP_SECONDS = 5;
 const PLAYHEAD_DELAY_KEY = 'satori-glossbook:shadow-playhead-delay-ms';
 const PLAYHEAD_DELAY_OPTIONS_MS = [0, 40, 80, 120, 160, 180, 220, 260, 300, 350] as const;
 
-/** Device-local: how far the live chart's gold bar trails the player clock (headphone delay differs per device). */
-function readPlayheadDelayMs(): number {
+/** Device-local override of the gold bar's delay; null = automatic (browser-reported output delay, else a default). */
+function readPlayheadDelayMs(): number | null {
   try {
-    const value = Number(localStorage.getItem(PLAYHEAD_DELAY_KEY));
-    return localStorage.getItem(PLAYHEAD_DELAY_KEY) !== null && PLAYHEAD_DELAY_OPTIONS_MS.some((ms) => ms === value) ? value : SHADOW_OUTPUT_LATENCY_SECONDS * 1000;
+    const stored = localStorage.getItem(PLAYHEAD_DELAY_KEY);
+    const value = Number(stored);
+    return stored !== null && PLAYHEAD_DELAY_OPTIONS_MS.some((ms) => ms === value) ? value : null;
   } catch {
-    return SHADOW_OUTPUT_LATENCY_SECONDS * 1000;
+    return null;
   }
 }
 const CONTOUR_SCALE_KEY = 'satori-glossbook:shadow-contour-scale';
@@ -268,10 +268,13 @@ export function ShadowWorkspace({
     setContourScale(scale);
     try { localStorage.setItem(CONTOUR_SCALE_KEY, scale); } catch { /* storage unavailable */ }
   }
-  const [playheadDelayMs, setPlayheadDelayMs] = useState(readPlayheadDelayMs);
-  function changePlayheadDelay(ms: number) {
+  const [playheadDelayMs, setPlayheadDelayMs] = useState<number | null>(readPlayheadDelayMs);
+  function changePlayheadDelay(ms: number | null) {
     setPlayheadDelayMs(ms);
-    try { localStorage.setItem(PLAYHEAD_DELAY_KEY, String(ms)); } catch { /* storage unavailable */ }
+    try {
+      if (ms === null) localStorage.removeItem(PLAYHEAD_DELAY_KEY);
+      else localStorage.setItem(PLAYHEAD_DELAY_KEY, String(ms));
+    } catch { /* storage unavailable */ }
   }
   const [showMeaningInstead, setShowMeaningInstead] = useState(false);
   const [draftNotes, setDraftNotes] = useState('');
@@ -1044,9 +1047,10 @@ export function ShadowWorkspace({
       {referenceAudio ? (
         <label className="muted" style={{ fontSize: '0.85rem' }}>
           Gold bar delay{' '}
-          <select value={playheadDelayMs} onChange={(event) => changePlayheadDelay(Number(event.target.value))}>
+          <select value={playheadDelayMs ?? 'auto'} onChange={(event) => changePlayheadDelay(event.target.value === 'auto' ? null : Number(event.target.value))}>
+            <option value="auto">Automatic</option>
             {PLAYHEAD_DELAY_OPTIONS_MS.map((ms) => (
-              <option key={ms} value={ms}>{ms} ms{ms === 180 ? ' (default)' : ''}</option>
+              <option key={ms} value={ms}>{ms} ms</option>
             ))}
           </select>
           {' '}<span>Lower it if the bar trails the voice you hear.</span>
@@ -1085,7 +1089,7 @@ export function ShadowWorkspace({
           sampleRate={shadowing.getShadowSampleRate()}
           showWaveform={false}
           pitchScale={contourScale}
-          outputLatencySeconds={playheadDelayMs / 1000}
+          outputLatencySeconds={playheadDelayMs === null ? undefined : playheadDelayMs / 1000}
           wrapSeconds={wrapSeconds}
           leadInMs={loopLeadInMs}
           tailMs={loopGapMs}

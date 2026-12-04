@@ -8,7 +8,9 @@ import {
   LIVE_PITCH_FRAME_SAMPLES,
   livePitchDisplayHalfSpan,
   LIVE_WAVEFORM_BUCKETS,
+  MediaClockSmoother,
   SHADOW_OUTPUT_LATENCY_SECONDS,
+  reportedOutputLatencySeconds,
   canonicalizeAudioBuffer,
   computePeaks,
   decodeAudioBuffer,
@@ -64,14 +66,14 @@ export function LiveShadowWaveform({
   playbackRate,
   getLeadInRemainingMs,
   pitchScale = 'normalized',
-  outputLatencySeconds = SHADOW_OUTPUT_LATENCY_SECONDS,
+  outputLatencySeconds,
 }: {
   /**
    * 'normalized' (default) centres each voice on its own median; 'raw' plots both at their true absolute pitch
    * (Hz on a log axis) with no per-speaker centring.
    */
   pitchScale?: 'normalized' | 'raw';
-  /** How far the playhead trails the player's clock to match what is heard (headphone delay); varies by device. */
+  /** Manual override for how far the playhead trails the player's clock (headphone delay); omit to use the browser-reported delay, else a default. */
   outputLatencySeconds?: number;
   referenceBlob: Blob;
   active: boolean;
@@ -143,6 +145,7 @@ export function LiveShadowWaveform({
   const rafRef = useRef<number | undefined>(undefined);
   const frameCountRef = useRef(0);
   const outputLatencyRef = useRef(outputLatencySeconds);
+  const clockRef = useRef(new MediaClockSmoother());
   outputLatencyRef.current = outputLatencySeconds;
   const getMediaTimeRef = useRef(getMediaTime);
   getMediaTimeRef.current = getMediaTime;
@@ -230,6 +233,7 @@ export function LiveShadowWaveform({
     liveRawExtentRef.current = null;
     setLiveRawExtent(null);
     setLiveMedianHz(null);
+    clockRef.current.reset();
     setPlayheadIndex(0);
     frameCountRef.current = 0;
     wasHeldRef.current = false;
@@ -281,7 +285,12 @@ export function LiveShadowWaveform({
           // Shift left by output latency so drawing tracks what you hear over AirPods,
           // then rebase onto the cropped range's own clock (getMediaTime() still
           // reports position in the *full* clip, not the zoomed-in word span).
-          const latencyAdjusted = Math.max(0, rawMediaTime - outputLatencyRef.current);
+          const latency =
+            outputLatencyRef.current ??
+            reportedOutputLatencySeconds(analyser.context as { outputLatency?: number; baseLatency?: number }) ??
+            SHADOW_OUTPUT_LATENCY_SECONDS;
+          const smoothedMediaTime = clockRef.current.update(rawMediaTime, performance.now(), playbackRateRef.current);
+          const latencyAdjusted = Math.max(0, smoothedMediaTime - latency);
           const mediaTime =
             rangeStartMs !== undefined ? Math.max(0, latencyAdjusted - rangeStartMs / 1000) : latencyAdjusted;
           index = nativeIndex(win, Math.min(1, Math.max(0, mediaTime / durationSeconds)));

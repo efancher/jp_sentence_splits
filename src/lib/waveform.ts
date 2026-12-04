@@ -96,6 +96,41 @@ export function livePitchDisplayHalfSpan(reference: ReadonlyArray<number | null>
  */
 export const SHADOW_OUTPUT_LATENCY_SECONDS = 0.18;
 
+/**
+ * Output delay the browser reports for the audio context (Chrome/Firefox include Bluetooth); Safari reports
+ * none, so callers fall back to SHADOW_OUTPUT_LATENCY_SECONDS. Clamped so a bogus value can't wreck the chart.
+ */
+export function reportedOutputLatencySeconds(context: { outputLatency?: number; baseLatency?: number } | undefined): number | null {
+  const total = (context?.outputLatency ?? 0) + (context?.baseLatency ?? 0);
+  return Number.isFinite(total) && total >= 0.01 && total <= 0.6 ? total : null;
+}
+
+/**
+ * Smooths a media element's `currentTime`, which advances in coarse, uneven steps (worse in Safari), by
+ * extrapolating with the wall clock between updates and pulling gently toward each reported value. Large
+ * jumps (a loop wrap or seek) snap straight through. Pure: feed it (reported seconds, wall ms, playback rate).
+ */
+export class MediaClockSmoother {
+  private estimate: number | null = null;
+  private lastWallMs = 0;
+
+  update(reported: number, wallMs: number, rate = 1): number {
+    if (this.estimate === null) {
+      this.estimate = reported;
+    } else {
+      const predicted = this.estimate + Math.max(0, wallMs - this.lastWallMs) / 1000 * rate;
+      const error = reported - predicted;
+      this.estimate = Math.abs(error) > 0.3 ? reported : predicted + error * 0.2;
+    }
+    this.lastWallMs = wallMs;
+    return this.estimate;
+  }
+
+  reset(): void {
+    this.estimate = null;
+  }
+}
+
 export interface CanonicalAudio {
   sampleRate: number;
   samples: Float32Array;
