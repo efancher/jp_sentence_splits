@@ -78,6 +78,29 @@ async function main() {
     `${shared} of ${booksPerSentence.size} sentences belong to more than one book.`,
   );
 
+  // Shared sentences whose membership in a book has no clip stamped for that
+  // book: these need a re-cut from the book's own source (see
+  // backfill-missing-sentence-audio.ts / recut-reference-clips-to-spans.ts).
+  const clipBooks = new Map<string, Set<string>>();
+  for (const clip of clips) {
+    if (!clip.bookId) continue;
+    const set = clipBooks.get(clip.sentenceId) ?? new Set<string>();
+    set.add(clip.bookId);
+    clipBooks.set(clip.sentenceId, set);
+  }
+  const titleById = new Map(books.map((b) => [b.id, b.title]));
+  const missingPerBook: string[] = [];
+  for (const [sentenceId, bookIds] of booksPerSentence) {
+    if (bookIds.size < 2) continue;
+    for (const bookId of bookIds) {
+      if (!clipBooks.get(sentenceId)?.has(bookId)) {
+        missingPerBook.push(`${sentenceId} in "${titleById.get(bookId) ?? bookId}"`);
+      }
+    }
+  }
+  console.log(`${missingPerBook.length} shared-sentence memberships have no clip of their own book.`);
+  for (const line of missingPerBook.slice(0, 40)) console.log(`  ${line}`);
+
   const unassigned = clips.filter((clip) => !clip.bookId);
   console.log(`${unassigned.length} of ${clips.length} clips have no book_id.`);
 
