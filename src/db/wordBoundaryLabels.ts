@@ -1,3 +1,4 @@
+import { pickAudioBySentence } from '../lib/bookScoped';
 import type {
   Sentence,
   SentenceAudio,
@@ -76,10 +77,9 @@ async function loadLinkContext(links: readonly SentenceVocabulary[]): Promise<Li
     db.bookSentences.where('sentenceId').anyOf(sentenceIds).toArray(),
   ]);
   const sentenceById = new Map(sentences.filter(Boolean).map((s) => [s!.id, s!]));
-  const audioBySentence = new Map<string, SentenceAudio>();
-  for (const a of audioRows) if (!audioBySentence.has(a.sentenceId)) audioBySentence.set(a.sentenceId, a);
   const bookBySentence = new Map<string, string>();
   for (const m of memberships) if (!bookBySentence.has(m.sentenceId)) bookBySentence.set(m.sentenceId, m.bookId);
+  const audioBySentence = pickAudioBySentence(audioRows, bookBySentence);
   return { sentenceById, audioBySentence, bookBySentence };
 }
 

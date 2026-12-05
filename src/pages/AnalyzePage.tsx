@@ -1,3 +1,4 @@
+import { audioRank, withBookTranslation } from '../lib/bookScoped';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -196,7 +197,7 @@ export function AnalyzePage() {
       book,
       memberships,
       index,
-      sentence,
+      sentence: sentence ? withBookTranslation(sentence, memberships[index]) : sentence,
       analysis,
       sentenceAudio,
       sentenceVocabulary,
@@ -422,11 +423,11 @@ export function AnalyzePage() {
   const matchingSourceId = book.sourceKey?.startsWith('shadowing:')
     ? book.sourceKey.slice('shadowing:'.length)
     : undefined;
-  const orderedAudio = [...(data.sentenceAudio ?? [])].sort((a, b) => {
-    if (a.sourceId === matchingSourceId) return -1;
-    if (b.sourceId === matchingSourceId) return 1;
-    return a.startMs - b.startMs;
-  });
+  const orderedAudio = [...(data.sentenceAudio ?? [])].sort(
+    (a, b) =>
+      audioRank(a, book.id, matchingSourceId) - audioRank(b, book.id, matchingSourceId) ||
+      a.startMs - b.startMs,
+  );
   const prev = index > 0 ? memberships[index - 1] : null;
   const next =
     index >= 0 && index < memberships.length - 1 ? memberships[index + 1] : null;

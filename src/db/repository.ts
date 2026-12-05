@@ -28,6 +28,7 @@ import {
   hashString,
   sentenceIdFromNormalizedKey,
 } from '../lib/ids';
+import { bookTranslationOverride } from '../lib/bookScoped';
 import { inlineReadingFromTokens } from '../lib/inlineReadingFromTokens';
 import { nowIso, normalizeSentenceKey } from '../lib/normalize';
 import {
@@ -3092,6 +3093,42 @@ export async function commitShadowingPackageImport(
 }
 
 /**
+ * A sentence is shared across books, so an import into a second book finds the
+ * first book's translation already on it (the merge keeps that one). Record the
+ * importing book's own wording as a per-book override on its memberships, so
+ * each book keeps the translation it was imported with. No-op when it matches.
+ */
+async function applyBookTranslationOverrides(
+  bookId: string,
+  preview: ShadowingImportPreview,
+): Promise<void> {
+  const db = getDb();
+  const draftByKey = new Map(
+    preview.drafts.map((item) => [item.draft.normalizedKey, item.draft.translation]),
+  );
+  if (draftByKey.size === 0) return;
+  const sentences = await db.sentences
+    .where('normalizedKey')
+    .anyOf([...draftByKey.keys()])
+    .toArray();
+  const overrideBySentenceId = new Map<string, string>();
+  for (const sentence of sentences) {
+    const override = bookTranslationOverride(draftByKey.get(sentence.normalizedKey), sentence.translation);
+    if (override) overrideBySentenceId.set(sentence.id, override);
+  }
+  const memberships = await db.bookSentences.where('bookId').equals(bookId).toArray();
+  const changed = memberships
+    .filter((row) => overrideBySentenceId.has(row.sentenceId))
+    .filter((row) => row.translation !== overrideBySentenceId.get(row.sentenceId))
+    .map((row) => ({ ...row, translation: overrideBySentenceId.get(row.sentenceId) }));
+  if (changed.length === 0) return;
+  await db.bookSentences.bulkPut(changed);
+  notifySyncMany(
+    changed.map((item) => ({ entity: 'book_sentences' as const, recordId: item.id, payload: item })),
+  );
+}
+
+/**
  * Write/refresh a preview's native audio clips as `SentenceAudio` rows
  * (keyed by `preview.source.id`, so re-committing the same episode/video
  * replaces its own clips without touching another episode's in a shared
@@ -3106,6 +3143,7 @@ async function applySentenceAudioForPreview(
   preview: ShadowingImportPreview,
 ): Promise<void> {
   const db = getDb();
+  await applyBookTranslationOverrides(bookId, preview);
   // Only this import's sentences matter: an indexed lookup, not the whole library.
   const sentenceByKey = new Map(
     (
@@ -3129,6 +3167,7 @@ async function applySentenceAudioForPreview(
         sourceSentenceId: audio.sourceSentenceId,
         sourceTitle: preview.source.title,
         sourceUrl: preview.source.url,
+        bookId,
         mimeType: audio.mimeType,
         durationMs: audio.durationMs,
         startMs: audio.startMs,

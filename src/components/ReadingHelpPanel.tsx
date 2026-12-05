@@ -1,3 +1,4 @@
+import { pickSentenceAudio } from '../lib/bookScoped';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -31,7 +32,7 @@ export function ReadingHelpPanel({
 }) {
   const { japanese, inlineReading, vocabularySuggestions } = sentence;
   const audio = useLiveQuery(
-    async () => (await getDb().sentenceAudio.where('sentenceId').equals(sentence.id).first()) ?? null,
+    async () => pickSentenceAudio(await getDb().sentenceAudio.where('sentenceId').equals(sentence.id).toArray()) ?? null,
     [sentence.id],
   );
 

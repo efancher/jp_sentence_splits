@@ -150,6 +150,7 @@ export const bookSentenceSchema = z.object({
   lastStudiedAt: z.string().optional(),
   note: z.string().optional(),
   chapterId: z.string().optional(),
+  translation: z.string().optional(),
 });
 
 export const analysisChunkSchema = z.object({

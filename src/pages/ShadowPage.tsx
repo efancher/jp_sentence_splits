@@ -1,3 +1,4 @@
+import { pickSentenceAudio } from '../lib/bookScoped';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -333,9 +334,7 @@ export function ShadowWorkspace({
     const matchingSourceId = book?.sourceKey?.startsWith('shadowing:')
       ? book.sourceKey.slice('shadowing:'.length)
       : undefined;
-    const referenceAudio =
-      sentenceAudio.find((audio) => audio.sourceId === matchingSourceId) ??
-      sentenceAudio[0];
+    const referenceAudio = pickSentenceAudio(sentenceAudio, bookId, matchingSourceId);
     return { book, sentence, referenceAudio, attempts, analysisSummaries };
   }, [bookId, sentenceId]);
 

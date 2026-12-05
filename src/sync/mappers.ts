@@ -99,7 +99,7 @@ export function sentenceAudioToReferenceMeta(
     durationMs: audio.durationMs,
     startMs: audio.startMs,
     endMs: audio.endMs,
-    bookId,
+    bookId: audio.bookId ?? bookId,
     sizeBytes: audio.blob.size,
     trimStartMs: audio.trimStartMs,
     trimEndMs: audio.trimEndMs,
@@ -214,6 +214,7 @@ export function bookSentenceToRemote(
     last_studied_at: item.lastStudiedAt ?? null,
     note: item.note ?? null,
     chapter_id: item.chapterId ?? null,
+    translation: item.translation ?? null,
     created_at: item.addedAt,
     updated_at: item.lastStudiedAt ?? item.addedAt,
     deleted_at: null,
@@ -232,6 +233,7 @@ export function remoteToBookSentence(row: Record<string, unknown>): BookSentence
     lastStudiedAt: (row.last_studied_at as string | null) ?? undefined,
     note: (row.note as string | null) ?? undefined,
     chapterId: (row.chapter_id as string | null) ?? undefined,
+    translation: (row.translation as string | null) || undefined,
   };
 }
 

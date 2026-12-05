@@ -1,3 +1,4 @@
+import { pickAudioBySentence, pickSentenceAudio } from '../lib/bookScoped';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -874,12 +875,7 @@ export function ReviewPage() {
       .where('sentenceId')
       .anyOf(sentenceIds)
       .toArray();
-    const audioBySentenceId = new Map<string, SentenceAudio>();
-    for (const row of audioRows) {
-      if (!audioBySentenceId.has(row.sentenceId)) {
-        audioBySentenceId.set(row.sentenceId, row);
-      }
-    }
+    const audioBySentenceId = pickAudioBySentence(audioRows);
     const audioCandidates: AudioCandidate[] = [];
     for (const [sentenceId, audio] of audioBySentenceId) {
       const sentence = bySentenceId.get(sentenceId);
@@ -2673,7 +2669,7 @@ function ReviewPitchContour({ audio }: { audio: SentenceAudio }) {
  */
 function SentenceNativePitchContour({ sentenceId }: { sentenceId: string }) {
   const audio = useLiveQuery(
-    () => getDb().sentenceAudio.where('sentenceId').equals(sentenceId).first(),
+    async () => pickSentenceAudio(await getDb().sentenceAudio.where('sentenceId').equals(sentenceId).toArray()),
     [sentenceId],
   );
   if (!audio) return null;

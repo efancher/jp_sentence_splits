@@ -1,3 +1,4 @@
+import { withBookTranslation } from '../lib/bookScoped';
 import {
   DndContext,
   PointerSensor,
@@ -1806,7 +1807,7 @@ export function BookDetailPage() {
                     id={row.membership.sentenceId}
                     bookId={bookId}
                     position={row.membership.position}
-                    sentence={row.sentence!}
+                    sentence={withBookTranslation(row.sentence!, row.membership)}
                     status={row.analysis?.status ?? row.membership.status}
                     vocabularyReviewStatus={row.analysis?.vocabularyReviewStatus}
                     graduated={graduatedSentenceIds.has(row.membership.sentenceId)}

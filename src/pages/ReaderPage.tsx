@@ -1,3 +1,5 @@
+import { resolveBookTranslation } from '../lib/bookScoped';
+import { pickSentenceAudio } from '../lib/bookScoped';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -205,7 +207,14 @@ export function ReaderPage() {
       const rows: { membership: BookSentence; sentence: Sentence }[] = [];
       memberships.forEach((membership, index) => {
         const sentence = sentences[index];
-        if (sentence) rows.push({ membership, sentence });
+        if (sentence) {
+          rows.push({
+            membership,
+            sentence: membership.translation
+              ? { ...sentence, translation: resolveBookTranslation(sentence, membership) }
+              : sentence,
+          });
+        }
       });
       const sentenceIds = rows.map((row) => row.sentence.id);
       const contentExpressions = [
@@ -423,10 +432,7 @@ export function ReaderPage() {
       const candidates = audioRows.filter(
         (audio) => audio.sentenceId === row.sentence.id,
       );
-      return (
-        candidates.find((audio) => audio.sourceId === matchingSourceId) ??
-        candidates[0]
-      );
+      return pickSentenceAudio(candidates, data.book.id, matchingSourceId);
     });
   }, [data, audioRows, matchingSourceId]);
 

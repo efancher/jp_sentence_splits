@@ -7,6 +7,7 @@
 // this section is schema-adjacent foundation only.
 // ---------------------------------------------------------------------------
 
+import { pickSentenceAudio } from '../../lib/bookScoped';
 import type {
   Book,
   ClauseQuestionFeedback,
@@ -937,7 +938,7 @@ export async function suggestPhraseShadow(input: {
 export async function suggestPhraseShadowForSentence(
   sentenceId: string,
 ): Promise<{ startMs: number; endMs: number; text: string; wordLabel: string } | null> {
-  const audio = await getDb().sentenceAudio.where('sentenceId').equals(sentenceId).first();
+  const audio = pickSentenceAudio(await getDb().sentenceAudio.where('sentenceId').equals(sentenceId).toArray());
   if (!audio || audio.durationMs <= 0) return null;
   return suggestPhraseShadow({ sentenceId, sentenceAudioId: audio.id, clipDurationMs: audio.durationMs });
 }
@@ -948,7 +949,8 @@ export async function suggestPhraseShadowForSentence(
  */
 export async function chunkChainPlannedForSentence(sentenceId: string): Promise<boolean> {
   const db = getDb();
-  const [audio, sentence] = await Promise.all([db.sentenceAudio.where('sentenceId').equals(sentenceId).first(), db.sentences.get(sentenceId)]);
+  const [audioRows, sentence] = await Promise.all([db.sentenceAudio.where('sentenceId').equals(sentenceId).toArray(), db.sentences.get(sentenceId)]);
+  const audio = pickSentenceAudio(audioRows);
   if (!audio || audio.durationMs <= 0 || !sentence) return false;
   const alignment = await db.referenceAlignments.get(audio.id);
   return alignment ? !planChunkChain(sentence, alignment.result.words).rejection : false;

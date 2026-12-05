@@ -1,3 +1,5 @@
+import { withBookTranslation } from '../lib/bookScoped';
+import { pickSentenceAudio } from '../lib/bookScoped';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -162,7 +164,7 @@ export function PracticePage() {
       book,
       allMemberships,
       memberships,
-      sentence,
+      sentence: sentence ? withBookTranslation(sentence, memberships[index]) : sentence,
       analysis,
       index,
       membership: memberships[index] ?? null,
@@ -279,9 +281,7 @@ export function PracticePage() {
   const matchingSourceId = book.sourceKey?.startsWith('shadowing:')
     ? book.sourceKey.slice('shadowing:'.length)
     : undefined;
-  const preferredNativeAudio =
-    data.sentenceAudio?.find((audio) => audio.sourceId === matchingSourceId) ??
-    data.sentenceAudio?.[0];
+  const preferredNativeAudio = pickSentenceAudio(data.sentenceAudio ?? [], bookId, matchingSourceId);
 
   async function mark(status: StudyStatus, advance = false) {
     await setBookSentenceStatus(bookId, sentence.id, status);

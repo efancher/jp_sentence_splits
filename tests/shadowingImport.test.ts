@@ -11,6 +11,7 @@ import {
 } from '../src/db/repository';
 import { createId } from '../src/lib/ids';
 import { normalizeSentenceKey } from '../src/lib/normalize';
+import { pickSentenceAudio, withBookTranslation } from '../src/lib/bookScoped';
 import {
   buildShadowingPreview,
   parseShadowingPackage,
@@ -29,6 +30,9 @@ interface PackageOptions {
   // When true, the sentences.json array lists the later clip first so timeline
   // ordering (by startMs) must reorder it ahead of the array sequence.
   outOfOrderTimeline?: boolean;
+  // Distinct source so the same sentences import as a second book.
+  sourceId?: string;
+  title?: string;
 }
 
 function shadowingPackageFile(options: PackageOptions = {}): File {
@@ -78,11 +82,11 @@ function shadowingPackageFile(options: PackageOptions = {}): File {
     ),
     'source.json': strToU8(
       JSON.stringify({
-        id: SOURCE_ID,
+        id: options.sourceId ?? SOURCE_ID,
         type: 'youtube',
         url: 'https://www.youtube.com/watch?v=example',
         videoId: 'example',
-        title: 'Spring Video',
+        title: options.title ?? 'Spring Video',
         channel: 'Japanese Channel',
         durationMs: 10_000,
       }),
@@ -222,6 +226,45 @@ describe('shadowing project import', () => {
     expect((await db.analyses.get(membership.sentenceId))?.notes).toBe(
       'Keep this analysis',
     );
+  });
+
+  it('keeps clips and differing translations per book when a sentence is shared', async () => {
+    const db = getDb();
+    const first = await commitShadowingPackageImport(
+      await parseShadowingPackage(shadowingPackageFile()),
+    );
+    const secondPreview = await parseShadowingPackage(
+      shadowingPackageFile({
+        sourceId: 'source-video-2',
+        title: 'Second Video',
+        firstEnglish: 'Springtime has come.',
+      }),
+      await db.sentences.toArray(),
+    );
+    const second = await commitShadowingPackageImport(secondPreview);
+
+    expect(second.bookId).not.toBe(first.bookId);
+    // The sentence row is shared and keeps the first translation.
+    expect(await db.sentences.count()).toBe(2);
+    const sentenceId = (
+      await db.bookSentences.where('bookId').equals(first.bookId).sortBy('position')
+    )[0]!.sentenceId;
+    const shared = (await db.sentences.get(sentenceId))!;
+    expect(shared.translation).toBe('Warm spring has arrived.');
+
+    const memberships = await db.bookSentences.where('sentenceId').equals(sentenceId).toArray();
+    const firstMembership = memberships.find((m) => m.bookId === first.bookId)!;
+    const secondMembership = memberships.find((m) => m.bookId === second.bookId)!;
+    expect(firstMembership.translation).toBeUndefined();
+    expect(secondMembership.translation).toBe('Springtime has come.');
+    expect(withBookTranslation(shared, secondMembership).translation).toBe('Springtime has come.');
+
+    // Each book has its own clip for the shared sentence.
+    const clips = await db.sentenceAudio.where('sentenceId').equals(sentenceId).toArray();
+    expect(clips).toHaveLength(2);
+    expect(new Set(clips.map((c) => c.bookId))).toEqual(new Set([first.bookId, second.bookId]));
+    expect(pickSentenceAudio(clips, first.bookId)?.bookId).toBe(first.bookId);
+    expect(pickSentenceAudio(clips, second.bookId)?.bookId).toBe(second.bookId);
   });
 
   it('orders drafts by clip start time even when the array is out of order', async () => {

@@ -5,6 +5,7 @@
 // is referenced from here any more.
 // ---------------------------------------------------------------------------
 
+import { pickAudioBySentence } from '../../lib/bookScoped';
 import type {
   AlignmentResult,
   BookSentence,
@@ -782,10 +783,7 @@ export async function getPitchAccentMinimalPairOccurrences(): Promise<
   );
   if (confirmedSentenceIds.size === 0) return [];
 
-  const audioBySentenceId = new Map<string, SentenceAudio>();
-  for (const audio of audioRows) {
-    if (!audioBySentenceId.has(audio.sentenceId)) audioBySentenceId.set(audio.sentenceId, audio);
-  }
+  const audioBySentenceId = pickAudioBySentence(audioRows);
 
   const bookIdBySentenceId = new Map<string, string>();
   for (const membership of bookSentences) {
@@ -1012,10 +1010,7 @@ export async function getPitchWordClips(): Promise<{ clips: PitchWordClipWithAud
   const sentenceById = new Map(
     sentences.filter((row): row is Sentence => Boolean(row)).map((row) => [row.id, row]),
   );
-  const audioBySentenceId = new Map<string, SentenceAudio>();
-  for (const audio of audioRows) {
-    if (!audioBySentenceId.has(audio.sentenceId)) audioBySentenceId.set(audio.sentenceId, audio);
-  }
+  const audioBySentenceId = pickAudioBySentence(audioRows);
   const membershipBySentenceId = new Map<string, BookSentence>();
   for (const membership of memberships) {
     const current = membershipBySentenceId.get(membership.sentenceId);
@@ -1146,10 +1141,7 @@ export async function getPitchAccentSpeakerComparisons(): Promise<PitchAccentSpe
   const sentenceById = new Map(
     sentences.filter((row): row is Sentence => Boolean(row)).map((row) => [row.id, row]),
   );
-  const audioBySentenceId = new Map<string, SentenceAudio>();
-  for (const audio of audioRows) {
-    if (!audioBySentenceId.has(audio.sentenceId)) audioBySentenceId.set(audio.sentenceId, audio);
-  }
+  const audioBySentenceId = pickAudioBySentence(audioRows);
   const membershipBySentenceId = new Map<string, BookSentence>();
   for (const membership of memberships) {
     const current = membershipBySentenceId.get(membership.sentenceId);

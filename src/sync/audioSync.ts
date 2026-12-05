@@ -238,7 +238,7 @@ export async function pushMissingReferenceAudio(): Promise<{ uploaded: number; f
     try {
       await uploadReferenceAudio({
         audio,
-        bookId: bookIdBySentenceId.get(audio.sentenceId),
+        bookId: audio.bookId ?? bookIdBySentenceId.get(audio.sentenceId),
         ownerId: userId,
       });
       uploaded += 1;
@@ -280,7 +280,7 @@ export async function resyncReferenceAudio(): Promise<number> {
   const { data, error } = await fetchReferenceAudioRows(
     supabase,
     userId,
-    'id, sentence_id, source_id, source_sentence_id, source_title, source_url, mime_type, duration_ms, source_start_ms, source_end_ms, created_at',
+    'id, book_id, sentence_id, source_id, source_sentence_id, source_title, source_url, mime_type, duration_ms, source_start_ms, source_end_ms, created_at',
   );
   if (error) {
     syncLog('warn', error.message, 'AUDIO_RESYNC');
@@ -298,6 +298,7 @@ export async function resyncReferenceAudio(): Promise<number> {
       sourceSentenceId: String(row.source_sentence_id ?? ''),
       sourceTitle: String(row.source_title ?? ''),
       sourceUrl: (row.source_url as string | null) ?? undefined,
+      bookId: (row.book_id as string | null) ?? undefined,
       mimeType: String(row.mime_type),
       durationMs: Number(row.duration_ms ?? 0),
       startMs: Number(row.source_start_ms ?? 0),
@@ -368,6 +369,7 @@ export async function refreshSentenceAudioFromCloud(
       sourceSentenceId: meta.sourceSentenceId,
       sourceTitle: meta.sourceTitle,
       sourceUrl: meta.sourceUrl,
+      bookId: meta.bookId,
       mimeType: meta.mimeType,
       durationMs: meta.durationMs,
       startMs: meta.startMs,

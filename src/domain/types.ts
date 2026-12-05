@@ -108,6 +108,12 @@ export interface SentenceAudio {
   sourceSentenceId: string;
   sourceTitle: string;
   sourceUrl?: string;
+  /**
+   * Book this clip was imported for. A sentence is shared across books but its
+   * clip is not: resolve with `pickSentenceAudio` (`src/lib/bookScoped.ts`).
+   * Undefined on legacy rows until the backfill script assigns it.
+   */
+  bookId?: string;
   mimeType: string;
   durationMs: number;
   startMs: number;
@@ -523,6 +529,12 @@ export interface BookSentence {
   lastStudiedAt?: string;
   note?: string;
   chapterId?: string;
+  /**
+   * This book's own English translation of the (globally shared) sentence.
+   * Set only when it differs from `Sentence.translation`; undefined = use the
+   * sentence's. Resolve with `resolveBookTranslation` (`src/lib/bookScoped.ts`).
+   */
+  translation?: string;
 }
 
 export interface AnalysisChunk {
