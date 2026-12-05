@@ -10,10 +10,20 @@
  * re-run upserts) and uploads the clip; nothing is deleted. Memberships whose
  * book has no recoverable span/URL are listed as skipped.
  *
- * Dry-run by default; --apply to write. --book <id> limits to one book.
+ * When the sentence carries no reference for the book's source (merging kept
+ * only the first import's), the span is inferred from the book's own order:
+ * the gap between the previous and next sentence's clips (adjacent positions,
+ * same chapter, same source). Gaps outside 200ms–8s are skipped. The cut is
+ * sent with the sentence text so the service snaps it to the spoken words.
+ *
+ * Dry-run by default; --apply to write. --preview also cuts each clip (no
+ * upload) into /tmp/recut-per-book for listening/transcribing. --book <id>
+ * limits to one book.
  *
  * Usage: npx tsx scripts/recut-per-book-audio.ts [--apply] [--book <id>]
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
+
 import { hashString } from '../src/lib/ids';
 import { parseVideoSpanMs, sourceKeyOfCardId } from './lib/missingAudioPlan';
 import { uploadReferenceClip } from './lib/referenceAudioStorage';
@@ -40,6 +50,7 @@ async function postJson(path: string, body: unknown): Promise<any> {
 async function main() {
   const argv = process.argv.slice(2);
   const apply = parseApplyFlag(argv);
+  const preview = argv.includes('--preview');
   const bookArg = argv.includes('--book') ? argv[argv.indexOf('--book') + 1] : undefined;
   const supabase = await createScriptSupabaseClient();
   const user = await requireAuthedUser(supabase);
@@ -52,10 +63,10 @@ async function main() {
     if (key.startsWith(PREFIX)) sourceIdOfBook.set(String(b.id), key.slice(PREFIX.length));
   }
   const memberships = (
-    await fetchAll(supabase, 'book_sentences', 'id, book_id, sentence_id, deleted_at', user.id, (r) => r)
+    await fetchAll(supabase, 'book_sentences', 'id, book_id, sentence_id, position, chapter_id, deleted_at', user.id, (r) => r)
   ).filter(live);
   const audio = (
-    await fetchAll(supabase, 'reference_audio', 'id, sentence_id, source_id, source_url, source_title, book_id, deleted_at', user.id, (r) => r)
+    await fetchAll(supabase, 'reference_audio', 'id, sentence_id, source_id, source_url, source_title, book_id, source_start_ms, source_end_ms, deleted_at', user.id, (r) => r)
   ).filter(live);
 
   const booksOf = new Map<string, Set<string>>();
@@ -89,6 +100,37 @@ async function main() {
   );
   const titleOf = new Map(books.map((b) => [String(b.id), String(b.title)]));
 
+  const membershipAt = new Map(
+    memberships.map((x) => [`${x.book_id}:${x.chapter_id}:${x.position}`, x]),
+  );
+  const ownClip = (bookId: string, sentenceId: string) =>
+    audio.find((a) => a.book_id === bookId && a.sentence_id === sentenceId && a.source_url);
+  const neighborGap = (m: Row):
+    | { ok: true; startMs: number; endMs: number; sourceId: string; url: string; title: string }
+    | { ok: false; reason: string } => {
+    const at = (offset: number) =>
+      membershipAt.get(`${m.book_id}:${m.chapter_id}:${Number(m.position) + offset}`);
+    const prevM = at(-1);
+    const nextM = at(1);
+    if (!prevM || !nextM) return { ok: false, reason: 'no adjacent sentences' };
+    const prev = ownClip(String(m.book_id), String(prevM.sentence_id));
+    const next = ownClip(String(m.book_id), String(nextM.sentence_id));
+    if (!prev || !next) return { ok: false, reason: 'neighbour has no own-book clip' };
+    if (prev.source_id !== next.source_id) return { ok: false, reason: 'neighbours from different sources' };
+    const startMs = Number(prev.source_end_ms);
+    const endMs = Number(next.source_start_ms);
+    const gap = endMs - startMs;
+    if (!Number.isFinite(gap) || gap < 200 || gap > 8000) return { ok: false, reason: `gap ${gap}ms out of range` };
+    return {
+      ok: true,
+      startMs,
+      endMs,
+      sourceId: String(prev.source_id),
+      url: String(prev.source_url),
+      title: String(prev.source_title ?? ''),
+    };
+  };
+
   let done = 0;
   let skipped = 0;
   for (const m of todo) {
@@ -99,20 +141,40 @@ async function main() {
     const refs = ((s?.source_references as Row[] | null) ?? []).filter(
       (r) => bookSource && sourceKeyOfCardId(String(r.cardId ?? '')) === bookSource,
     );
-    const ref = refs.find((r) => parseVideoSpanMs(String(r.userNotes ?? '')));
-    const span = ref ? parseVideoSpanMs(String(ref.userNotes ?? '')) : null;
-    const info = bookSource ? sourceInfo.get(bookSource) : undefined;
-    if (!ref || !span || !info || !bookSource) {
+    let ref = refs.find((r) => parseVideoSpanMs(String(r.userNotes ?? '')));
+    let span = ref ? parseVideoSpanMs(String(ref.userNotes ?? '')) : null;
+    let via = 'source reference';
+    let useSource = bookSource;
+    let info = bookSource ? sourceInfo.get(bookSource) : undefined;
+    if (!span) {
+      const gap = neighborGap(m);
+      if (!gap.ok) {
+        skipped += 1;
+        console.log(`  skip  ${label} (${gap.reason})`);
+        continue;
+      }
+      span = { startMs: gap.startMs, endMs: gap.endMs };
+      useSource = gap.sourceId;
+      info = { url: gap.url, title: gap.title };
+      via = 'neighbour gap';
+      ref = { cardId: `${gap.sourceId}:gap-${m.sentence_id}` };
+    }
+    if (!info || !useSource) {
       skipped += 1;
-      console.log(`  skip  ${label} (${!bookSource ? 'book has no source key' : !ref ? 'no source reference' : !info ? 'no source URL' : 'no span'})`);
+      console.log(`  skip  ${label} (no source URL)`);
       continue;
     }
-    console.log(`  ${apply ? 'cut ' : 'would cut'} ${label}  ${span.startMs}-${span.endMs}ms`);
-    if (!apply) continue;
+    console.log(`  ${apply ? 'cut ' : 'would cut'} ${label}  ${span.startMs}-${span.endMs}ms (${via})`);
+    if (!apply && !preview) continue;
 
     let clip: Row | undefined;
     try {
-      clip = (await postJson('/source-audio/clip', { url: info.url, cuts: [{ startMs: span.startMs, endMs: span.endMs }] })).clips?.[0];
+      clip = (
+        await postJson('/source-audio/clip', {
+          url: info.url,
+          cuts: [{ startMs: span.startMs, endMs: span.endMs, japanese: String(s?.japanese ?? '') }],
+        })
+      ).clips?.[0];
     } catch (error) {
       console.log(`    FAILED: ${error instanceof Error ? error.message.slice(0, 160) : String(error)}`);
       continue;
@@ -122,7 +184,14 @@ async function main() {
       continue;
     }
     const bytes = Buffer.from(String(clip.audioBase64), 'base64');
-    const audioId = `audio_book_${hashString(`${bookId}:${bookSource}:${m.sentence_id}`)}`;
+    if (!apply) {
+      mkdirSync('/tmp/recut-per-book', { recursive: true });
+      const file = `/tmp/recut-per-book/${bookId.slice(5, 13)}-${m.sentence_id}.m4a`;
+      writeFileSync(file, bytes);
+      console.log(`    preview ${file} (${clip.durationMs}ms)`);
+      continue;
+    }
+    const audioId = `audio_book_${hashString(`${bookId}:${useSource}:${m.sentence_id}`)}`;
     const storagePath = `${user.id}/${bookId}/${audioId}.m4a`;
     const { error: upErr } = await uploadReferenceClip(supabase, storagePath, bytes, {
       contentType: String(clip.mimeType ?? 'audio/mp4'),
@@ -135,16 +204,16 @@ async function main() {
         owner_id: user.id,
         book_id: bookId,
         sentence_id: m.sentence_id,
-        source_id: bookSource,
-        source_sentence_id: String(ref.cardId).split(':')[1] ?? `book-${m.sentence_id}`,
+        source_id: useSource,
+        source_sentence_id: String(ref!.cardId).split(':')[1] ?? `book-${m.sentence_id}`,
         source_title: info.title,
         source_url: info.url,
         storage_path: storagePath,
         mime_type: clip.mimeType ?? 'audio/mp4',
         duration_ms: clip.durationMs,
         size_bytes: bytes.length,
-        source_start_ms: span.startMs,
-        source_end_ms: span.endMs,
+        source_start_ms: clip.cutStartMs ?? span.startMs,
+        source_end_ms: clip.cutEndMs ?? span.endMs,
       },
       { onConflict: 'id' },
     );

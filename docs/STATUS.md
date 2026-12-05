@@ -15,9 +15,13 @@ and possible extensions. This snapshot does not certify a live deployment.
   stop books that share a sentence from sharing one clip/translation; the
   sentence row, analysis and SRS progress stay shared. Surfaces with no book
   context pick the earliest clip; ShadowPage and CardIssuesPage do not overlay
-  the book translation. Legacy clips need
-  `npm run backfill:reference-audio-book-id -- --apply` (not yet run); earlier
-  differing translations are unrecoverable.
+  the book translation. Production clips already all carry `book_id`
+  (`backfill:reference-audio-book-id` is a no-op). 66 shared-sentence
+  memberships still play another book's clip; `scripts/recut-per-book-audio.ts`
+  re-cuts them from source (span from the book's own reference, else the gap
+  between neighbouring clips; `--preview` to audition, `--apply` to write).
+  Only 1 was applied; the gap-inferred cuts are unverified. Earlier differing
+  translations are unrecoverable.
 
 - Learning is sentence-led. A completed walkthrough introduces one
   `reading_in_context` card. The word/grammar drill flow, `settings.sentenceLedFlow`,
