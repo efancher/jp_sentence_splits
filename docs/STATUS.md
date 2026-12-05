@@ -10,6 +10,15 @@ and possible extensions. This snapshot does not certify a live deployment.
 
 ## Current learning flow
 
+- Per-book audio and translation (2026-12-05): `SentenceAudio.bookId` and
+  `BookSentence.translation` (migration `20261205000000`, `book_sentences.translation`)
+  stop books that share a sentence from sharing one clip/translation; the
+  sentence row, analysis and SRS progress stay shared. Surfaces with no book
+  context pick the earliest clip; ShadowPage and CardIssuesPage do not overlay
+  the book translation. Legacy clips need
+  `npm run backfill:reference-audio-book-id -- --apply` (not yet run); earlier
+  differing translations are unrecoverable.
+
 - Learning is sentence-led. A completed walkthrough introduces one
   `reading_in_context` card. The word/grammar drill flow, `settings.sentenceLedFlow`,
   `legacyDrillsPaused`, `sentenceFirstPlanning` and `dailyNewWordQuota` were

@@ -139,7 +139,15 @@ Two model "eras" coexist, both live in `src/domain/types.ts`:
   (`unreviewed`/`confirmed`) plus `vocabularySelections` (the user's
   confirmed picks from the picker).
 - `SentenceAudio` — imported reference/native audio clips (from
-  `.shadowing.zip`), tied to a sentence.
+  `.shadowing.zip`), tied to a sentence **and a book** (`bookId`, stamped at
+  import; legacy rows have none). A sentence shared by several books keeps one
+  clip per book; `pickSentenceAudio` (`src/lib/bookScoped.ts`) resolves the
+  viewing book's clip, then an unassigned legacy clip, then another book's.
+  `BookSentence.translation` is an optional per-book override, written at
+  import only when it differs from the shared `Sentence.translation`, and
+  overlaid read-only (`withBookTranslation`) in the reader, book page, Analyze,
+  Practice and vocabulary review. `scripts/backfill-reference-audio-book-id.ts`
+  (dry run by default) stamps `book_id` on legacy clips via `books.source_key`.
 - `ImportBatch` / `InboxMembership` — every import lands in a batch;
   sentences not yet filed into a book sit in the "Inbox."
 

@@ -72,6 +72,7 @@
     "issues:list-sync": "tsx scripts/list-sync-issues.ts",
     "issues:list-chunks": "tsx scripts/list-chunk-issues.ts",
     "check:duplicate-books": "tsx scripts/check-duplicate-books.ts",
+    "backfill:reference-audio-book-id": "tsx scripts/backfill-reference-audio-book-id.ts",
     "check:sentence-integrity": "tsx scripts/check-sentence-integrity.ts",
     "repair:dangling-sentence-rows": "tsx scripts/repair-dangling-sentence-rows.ts",
     "repair:chapter-recording-order": "tsx scripts/repair-chapter-recording-order.ts",
