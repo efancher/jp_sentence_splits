@@ -1075,7 +1075,7 @@ export function ReaderPage() {
         </div>
         <div className="row" style={{ gap: '0.3rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {sourceUrl ? <SentenceAudioAdjuster audio={audio} sourceUrl={sourceUrl} /> : null}
-          <ReloadSentenceAudioButton sentenceId={audio.sentenceId} />
+          <ReloadSentenceAudioButton sentenceId={audio.sentenceId} needed={audio.blob.size === 0} />
         </div>
         {barMenuOpen ? (
           <div className="stack" style={{ gap: '0.4rem' }}>

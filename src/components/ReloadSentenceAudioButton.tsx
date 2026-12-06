@@ -10,10 +10,13 @@ import { refreshSentenceAudioFromCloud } from '../sync/audioSync';
 export function ReloadSentenceAudioButton({
   sentenceId,
   label = 'Reload audio',
+  needed = false,
 }: {
   sentenceId: string;
   /** "Fetch audio" where the sentence has no local clip yet. */
   label?: string;
+  /** This device holds the clip's metadata but no audio data (never downloaded); flag it so the learner knows to reload. */
+  needed?: boolean;
 }) {
   const [state, setState] = useState<'idle' | 'busy'>('idle');
   const [message, setMessage] = useState('');
@@ -35,6 +38,11 @@ export function ReloadSentenceAudioButton({
 
   return (
     <>
+      {needed && !message ? (
+        <span className="muted" role="status" title="This device has not downloaded this clip's audio yet">
+          ⚠ Audio not downloaded
+        </span>
+      ) : null}
       <button type="button" disabled={state === 'busy'} onClick={() => void reload()}>
         {state === 'busy' ? 'Fetching…' : label}
       </button>
