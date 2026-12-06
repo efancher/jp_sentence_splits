@@ -1423,6 +1423,39 @@ with it.
 
 - Sentence-first: promote a practised target into durable tracking (explicit "Keep reviewing this"; vocabulary first, needs a merge-link operation). Parked with reasoning in `docs/SENTENCE_FIRST_HANDOFF.md`, awaiting the user's go-ahead.
 
+## Sentence-production check (English prompt -> learner writes Japanese)
+
+Design agreed 2026-12-06 (merged from a proposal plus two ChatGPT rounds). It is
+a learning aid, not a proficiency exam: the judge gives feedback, never FSRS
+credit, and never promotes or demotes a sentence's rung (explicit self-rating
+rule). Anchor every prompt to a real book sentence (the `grammar_production`
+precedent).
+
+- **Judge (step 1, built):** `src/lib/productionJudge.ts` — blind Stage A (sees
+  only the learner's Japanese) then Stage B (English, context, reference
+  example, target grammar) returning `fine | valid_different_nuance |
+  understandable_but_unnatural | wrong` plus minimal correction. 56-case
+  calibration suite in `src/lib/productionJudgeCases.ts`; run
+  `scripts/production-judge-eval.ts --api <box> --dir <dir> [--arm label:model]`
+  and re-run on any prompt/model change. Ship gate: zero false rejections of
+  correct answers. Default arm is the assist default (Haiku 5.5); Kimi K3 as an
+  alternate. Not yet run against a model.
+- **Prep job (step 2):** generate English prompt, context (speaker/listener/
+  register/direction), chunks and hint text per introduced sentence on the box
+  `/assist-runs` path; store like `Chapter.contextWalkthroughs` (verify first).
+  English prompts are generated and editable, not hand-seeded.
+- **Reader tool + ladder (step 3):** rungs A chunk map + word bank, B word bank
+  and grammar chips, C tap-to-reveal only, D English and context only; "Show
+  model" is a logged action, not a rung. Independent vocabulary and grammar
+  reveal tracks; record what was revealed. Three-button self-rating (Easy /
+  Struggled / Needed help) as a `target_practice`-style synced event, no new
+  tables. Offline fallback: UniDic lemma/pattern diff against the reference
+  (folded by sound for romaji), never penalising dropped subjects.
+- **Placement (step 4):** two consecutive easy unassisted successes before the
+  starting rung drops; hints are never punished; learner can set the rung.
+- **Grammar families (step 5):** vary one dimension at a time; interleave
+  families later without naming the construction.
+
 ## Possibilities (active sentence-production bridge)
 
 From a 2026-10-17 design brainstorm: the learner likes the passive "hear a
