@@ -56,7 +56,7 @@ export const JUDGE_CASES: JudgeCase[] = [
   // --- meaning-changing errors ---
   { id: 'mean-01', category: 'meaning_error', english: 'I went to the supermarket yesterday.', reference: '昨日スーパーに行きました。', answer: '明日スーパーに行きます。', allowed: ['wrong'], note: 'tomorrow/will go' },
   { id: 'mean-02', category: 'meaning_error', english: 'I ate breakfast.', reference: '朝ご飯を食べました。', answer: '昼ご飯を食べました。', allowed: ['wrong', 'valid_different_nuance'], note: 'lunch for breakfast' },
-  { id: 'mean-03', category: 'meaning_error', english: 'My sister reads books every day.', reference: '姉は毎日本を読みます。', answer: '妹は毎日本を読みます。', allowed: ['wrong'], note: 'younger sister for sister: borderline, English does not say "older"', },
+  { id: 'mean-03', category: 'meaning_error', english: 'My sister reads books every day.', reference: '姉は毎日本を読みます。', answer: '妹は毎日本を読みます。', allowed: ['wrong', 'valid_different_nuance'], note: 'younger sister for sister: the English does not say older, so either verdict is defensible' },
   { id: 'mean-04', category: 'meaning_error', english: 'I do not like coffee.', reference: 'コーヒーが好きではありません。', answer: 'コーヒーが好きです。', allowed: ['wrong'], note: 'polarity flipped' },
   { id: 'mean-05', category: 'meaning_error', english: 'Where is the station?', reference: '駅はどこですか。', answer: '駅は誰ですか。', allowed: ['wrong'], note: 'who for where' },
   { id: 'mean-06', category: 'meaning_error', english: 'I gave my friend a present.', reference: '友達にプレゼントをあげました。', answer: '友達にプレゼントをもらいました。', allowed: ['wrong'], note: 'received for gave' },
