@@ -34,7 +34,9 @@ export function hasLoadingPlaceholder(root: ParentNode): boolean {
   for (const el of root.querySelectorAll('p, div, span, li')) {
     if (el.children.length > 0) continue;
     const text = el.textContent?.trim() ?? '';
-    if (text.length <= 60 && LOADING_TEXT.test(text)) return true;
+    // Content inside a collapsed <details> is hidden and often loads only once opened
+    // (book page "Generate extras"), so its placeholder is not the page still loading.
+    if (text.length <= 60 && LOADING_TEXT.test(text) && !el.closest('details:not([open])')) return true;
   }
   return false;
 }

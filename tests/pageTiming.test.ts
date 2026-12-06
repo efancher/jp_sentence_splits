@@ -16,6 +16,11 @@ describe('hasLoadingPlaceholder', () => {
     expect(hasLoadingPlaceholder(root('<div class="route-loading">x</div>'))).toBe(true);
   });
 
+  it('ignores a placeholder inside a collapsed <details> but not an open one', () => {
+    expect(hasLoadingPlaceholder(root('<details><summary>Extras</summary><div>Loading…</div></details>'))).toBe(false);
+    expect(hasLoadingPlaceholder(root('<details open><summary>Extras</summary><div>Loading…</div></details>'))).toBe(true);
+  });
+
   it('ignores loaded content and prose that merely mentions loading', () => {
     expect(hasLoadingPlaceholder(root('<h2>Books</h2><p>Session 7/22</p>'))).toBe(false);
     expect(hasLoadingPlaceholder(root('<p>Reloading the deck takes a moment, so loading is fine.</p>'))).toBe(false);
