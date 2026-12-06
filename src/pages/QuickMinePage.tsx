@@ -582,9 +582,9 @@ export function QuickMinePage() {
       void deleteAssistRun(jobId);
       void deleteMiningJob(jobId);
     }
-    for (const queued of queueRef.current) {
-      if (queued.jobId) void deleteMiningJob(queued.jobId);
-    }
+    // Queued episodes already started in the background are left on the
+    // server: they stay in the resumable list instead of being wiped along
+    // with the job being cancelled.
     queueRef.current = [];
     prefetchingRef.current = null;
     setQueue([]);
