@@ -134,7 +134,10 @@ function readRows(file: string): Row[] {
 
 function report(rows: Row[]): void {
   const byArm = new Map<string, Row[]>();
-  for (const row of rows) byArm.set(row.arm, [...(byArm.get(row.arm) ?? []), row]);
+  for (const row of rows) {
+    const key = `${row.arm} (judge v${row.version})`;
+    byArm.set(key, [...(byArm.get(key) ?? []), row]);
+  }
   for (const [arm, armRows] of byArm) {
     const judged = armRows.filter((row) => !row.error);
     const count = (pick: (row: Row) => boolean) => judged.filter(pick).length;

@@ -15,7 +15,7 @@
  */
 
 /** Bump when a prompt or schema changes meaning; stored with attempts so old verdicts stay interpretable. */
-export const PRODUCTION_JUDGE_VERSION = 1;
+export const PRODUCTION_JUDGE_VERSION = 4;
 
 export const JUDGE_VERDICTS = ['wrong', 'understandable_but_unnatural', 'valid_different_nuance', 'fine'] as const;
 export type JudgeVerdict = (typeof JUDGE_VERDICTS)[number];
@@ -73,6 +73,7 @@ const STAGE_A_SCHEMA = `{
 }`;
 
 const STAGE_B_SCHEMA = `{
+  "comparison": "one or two sentences: compare the analysis's interpreted_meaning with the English point by point (affirmative vs negative, tense, who does what to whom, quantity, time, place); name only real differences, or say there are none",
   "verdict": "wrong | understandable_but_unnatural | valid_different_nuance | fine",
   "meaning_match": "full | partial | poor",
   "grammar_assessment": "correct | minor_errors | major_errors",
@@ -159,6 +160,9 @@ CRITICAL RULES:
 9. If the sentence is ambiguous, explain the ambiguity rather than rejecting it.
 10. Do not claim native-speaker certainty when your confidence is limited.
 11. Use the context (speaker, listener, register, notes) to judge register and direction words.
+12. A register or politeness mismatch alone (too casual, too curt, too stiff) is never "wrong" when the meaning is intact: use understandable_but_unnatural.
+13. Before deciding, fill "comparison" first. List only REAL differences in polarity (affirmative vs negative), tense, participants (who did what to whom), quantity, time or place. Things Japanese normally leaves implicit or expresses differently (subject pronouns, articles, plural marking, politeness level when no register is given) are NOT differences. Any real difference means meaning_match is not "full" and the verdict cannot be "fine"; reversed polarity or reversed roles is "wrong". If there is no real difference, do not invent one.
+14. Only when the English explicitly states a nuance word ("accidentally", "already", "almost", "only", a stated reason or degree) and the Japanese drops it, the verdict cannot be "fine": use valid_different_nuance when natural, otherwise understandable_but_unnatural. A correct answer that merely differs in wording from the reference is still "fine".
 
 Verdicts (return exactly one):
 - wrong: fails to communicate the intended meaning, or has an error serious enough that the meaning is unrecoverable or changed.
