@@ -15,6 +15,7 @@ from app.readings import (
     _load_engine,
     has_kanji,
     ichigo_override,
+    ki_ni_iru_override,
     mae_override,
     nani_override,
     wagashi_override,
@@ -119,6 +120,12 @@ def tokenize_japanese(text: str) -> list[MorphemeToken]:
         prev_surface = words[i - 1].surface if i > 0 else ""
         reading = ichigo_override(surface, prev_surface, next_surface) or reading
         reading = wagashi_override(surface, prev_surface) or reading
+        reading = (
+            ki_ni_iru_override(
+                surface, reading, prev_surface, words[i - 2].surface if i > 1 else ""
+            )
+            or reading
+        )
         reading = mae_override(surface, tokens[-1].pos if tokens else "", next_surface) or reading
         # 人 as a suffix after a proper noun (イタリア人) is じん; after a
         # numeral (三人) it stays にん, which UniDic already gives.

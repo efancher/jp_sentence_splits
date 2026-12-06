@@ -174,3 +174,21 @@ def test_tokenize_reads_wagashi_with_rendaku() -> None:
 
     tokens = tokenize_japanese("和菓子は日本のお菓子。")
     assert [t.reading for t in tokens if t.surface == "菓子"] == ["がし", "かし"]
+
+
+def test_tokenize_reads_ki_ni_iru_as_iru() -> None:
+    """unidic-lite reads 入 as はい in 気に入る / お気に入り; there it is い
+    (ki_ni_iru_override). 入る elsewhere keeps はい."""
+    if not reading_engine_available():
+        return
+    from app.morphology import tokenize_japanese
+    from app.readings import generate_reading
+
+    def reading_of(sentence: str, surface: str) -> str:
+        return next(t.reading for t in tokenize_japanese(sentence) if t.surface == surface)
+
+    assert reading_of("このカフェは私のお気に入りです。", "入り") == "いり"
+    assert reading_of("この本が気に入った。", "入っ") == "いっ"
+    assert reading_of("気に入らない。", "入ら") == "いら"
+    assert "おきにいり" in (generate_reading("私のお気に入りの映画。") or "")
+    assert reading_of("部屋に入ります。", "入り") == "はいり"

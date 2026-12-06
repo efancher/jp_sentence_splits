@@ -69,6 +69,23 @@ def ichigo_override(surface: str, prev_surface: str, next_surface: str) -> Optio
     return None
 
 
+def ki_ni_iru_override(
+    surface: str, reading: str, prev_surface: str, prev2_surface: str
+) -> Optional[str]:
+    """unidic-lite reads every form of 入る as はいる, including inside 気に入る
+    / お気に入り (気 / に / 入り), where it is いる (きにいる). Only a 入 token
+    right after 気 + に is rewritten (はい… -> い…), so 入る / 気に障る /
+    部屋に入る keep their default."""
+    if (
+        surface.startswith("入")
+        and prev_surface == "に"
+        and prev2_surface == "気"
+        and reading.startswith("はい")
+    ):
+        return "い" + reading[2:]
+    return None
+
+
 def wagashi_override(surface: str, prev_surface: str) -> Optional[str]:
     """unidic-lite splits 和菓子 into 和 / 菓子 and reads 菓子 as かし; after 和
     it is がし (rendaku). お菓子 / 洋菓子 / 菓子 elsewhere keep their default."""
@@ -128,11 +145,16 @@ def generate_reading(text: str) -> Optional[str]:
         next_surface = words[i + 1].surface if i + 1 < len(words) else ""
         prev_pos = getattr(words[i - 1].feature, "pos1", "") or "" if i > 0 else ""
         prev_surface = words[i - 1].surface if i > 0 else ""
+        prev2_surface = words[i - 2].surface if i > 1 else ""
+        kana = getattr(word.feature, "kana", None) or getattr(word.feature, "pron", None)
         override = (
             nani_override(surface, next_surface)
             or ichigo_override(surface, prev_surface, next_surface)
             or wagashi_override(surface, prev_surface)
             or mae_override(surface, prev_pos, next_surface)
+            or ki_ni_iru_override(
+                surface, kata2hira(kana) if kana else "", prev_surface, prev2_surface
+            )
             or READING_OVERRIDES.get(surface)
         )
         if override:
@@ -141,7 +163,6 @@ def generate_reading(text: str) -> Optional[str]:
         if not has_kanji(surface):
             parts.append(surface)
             continue
-        kana = getattr(word.feature, "kana", None) or getattr(word.feature, "pron", None)
         parts.append(kata2hira(kana) if kana else surface)
 
     reading = "".join(parts).strip()
