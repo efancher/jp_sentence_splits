@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildStageAPrompt,
   buildStageBPrompt,
+  combineJudgements,
   extractJsonObject,
   parseStageA,
   parseStageB,
@@ -133,6 +134,7 @@ describe('parseStageA', () => {
 
 describe('scoreCase', () => {
   const reply = (overrides: Partial<StageBReply>): StageBReply => ({
+    comparison: '',
     verdict: 'fine',
     meaningMatch: 'full',
     grammarAssessment: 'correct',
@@ -166,6 +168,51 @@ describe('scoreCase', () => {
   it('reports consistency problems', () => {
     expect(verdictInconsistency(reply({ verdict: 'wrong' }))).toMatch(/wrong/);
     expect(verdictInconsistency(reply({}))).toBeNull();
+  });
+});
+
+describe('combineJudgements', () => {
+  const vote = (verdict: StageBReply['verdict'], extra: Partial<StageBReply> = {}): StageBReply => ({
+    comparison: '',
+    verdict,
+    meaningMatch: verdict === 'fine' ? 'full' : 'partial',
+    grammarAssessment: 'minor_errors',
+    naturalnessAssessment: 'acceptable',
+    targetGrammarAssessment: 'not_applicable',
+    positiveFeedback: [],
+    issues: [],
+    minimalCorrection: null,
+    correctionExplanation: null,
+    confidence: 0.8,
+    ...extra,
+  });
+
+  it('takes the majority verdict and does not flag a split', () => {
+    const out = combineJudgements([vote('wrong'), vote('wrong'), vote('fine')])!;
+    expect(out.reply.verdict).toBe('wrong');
+    expect(out.telemetry).toMatchObject({ unanimous: false, split: false, wrongDowngraded: false });
+  });
+
+  it('takes the median by leniency on a three-way split and flags it', () => {
+    const out = combineJudgements([vote('wrong'), vote('fine'), vote('understandable_but_unnatural')])!;
+    expect(out.reply.verdict).toBe('understandable_but_unnatural');
+    expect(out.telemetry.split).toBe(true);
+  });
+
+  it('breaks a two-way tie toward the lenient verdict', () => {
+    const out = combineJudgements([vote('wrong'), vote('valid_different_nuance')])!;
+    expect(out.reply.verdict).toBe('valid_different_nuance');
+    expect(out.telemetry.split).toBe(true);
+  });
+
+  it('softens a wrong whose own meaning match is full', () => {
+    const out = combineJudgements([vote('wrong', { meaningMatch: 'full' })])!;
+    expect(out.reply.verdict).toBe('understandable_but_unnatural');
+    expect(out.telemetry).toMatchObject({ unanimous: true, wrongDowngraded: true });
+  });
+
+  it('returns null for no votes', () => {
+    expect(combineJudgements([])).toBeNull();
   });
 });
 

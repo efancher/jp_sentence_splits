@@ -4,7 +4,7 @@
  * /assist job path, and reports agreement with the allowed verdicts.
  *
  *   npx tsx scripts/production-judge-eval.ts --api http://host:port --dir /tmp/judge-eval \
- *     [--arm codex:@codex] [--arm claude:@claude] [--only gram-01,ok-01] [--report]
+ *     [--arm codex:@codex] [--arm claude:@claude] [--only gram-01,ok-01] [--votes 3] [--report]
  *
  * Read-only against the app: it writes only `<dir>/results.jsonl`. Re-running skips
  * (case, arm) pairs already recorded; failures are not recorded so they retry.
@@ -17,8 +17,11 @@ import {
   buildStageAPrompt,
   buildStageBPrompt,
   parseStageA,
+  combineJudgements,
   parseStageB,
   scoreCase,
+  type JudgeTelemetry,
+  type JudgeVerdict,
   type JudgeCase,
   type StageBReply,
 } from '../src/lib/productionJudge';
@@ -61,6 +64,13 @@ interface Row {
   falseRejected: boolean;
   targetMismatch: boolean;
   correction: string | null;
+  meaningMatch?: StageBReply['meaningMatch'];
+  grammarAssessment?: StageBReply['grammarAssessment'];
+  naturalness?: StageBReply['naturalnessAssessment'];
+  comparison?: string;
+  telemetry?: JudgeTelemetry;
+  /** Whether each individual vote was an allowed verdict (before combining). */
+  votePass?: boolean[];
   error?: string;
   at: string;
 }
@@ -85,7 +95,7 @@ async function ask(api: string, arm: Arm, prompt: string): Promise<string> {
   throw new Error('assist timed out');
 }
 
-async function judge(api: string, arm: Arm, testCase: JudgeCase): Promise<Row> {
+async function judge(api: string, arm: Arm, testCase: JudgeCase, votes: number): Promise<Row> {
   const base = { caseId: testCase.id, arm: arm.label, version: PRODUCTION_JUDGE_VERSION, at: new Date().toISOString() };
   const fail = (error: string): Row => ({
     ...base,
@@ -101,26 +111,36 @@ async function judge(api: string, arm: Arm, testCase: JudgeCase): Promise<Row> {
   const aReply = await ask(api, arm, buildStageAPrompt(testCase.answer));
   const a = parseStageA(aReply);
   if (!a.ok) return fail(`stage A: ${a.problem}`);
-  const bReply = await ask(
-    api,
-    arm,
-    buildStageBPrompt({
-      english: testCase.english,
-      context: testCase.context,
-      reference: testCase.reference,
-      targetGrammar: testCase.targetGrammar,
-      answer: testCase.answer,
-      stageA: a.value,
-    }),
-  );
+  const stageBPrompt = buildStageBPrompt({
+    english: testCase.english,
+    context: testCase.context,
+    reference: testCase.reference,
+    targetGrammar: testCase.targetGrammar,
+    answer: testCase.answer,
+    stageA: a.value,
+  });
+  const bReply = await ask(api, arm, stageBPrompt);
   const b = parseStageB(bReply);
   if (!b.ok) return fail(`stage B: ${b.problem}`);
+  // Extra votes re-run Stage B (the judging step) on the same Stage A analysis.
+  const replies: StageBReply[] = [b.value];
+  for (let vote = 1; vote < votes; vote++) {
+    const again = parseStageB(await ask(api, arm, stageBPrompt));
+    if (again.ok) replies.push(again.value);
+  }
+  const combined = combineJudgements(replies)!;
   return {
     ...base,
-    verdict: b.value.verdict,
-    targetGrammar: b.value.targetGrammarAssessment,
-    ...scoreCase(testCase, b.value),
-    correction: b.value.minimalCorrection,
+    verdict: combined.reply.verdict,
+    targetGrammar: combined.reply.targetGrammarAssessment,
+    ...scoreCase(testCase, combined.reply),
+    correction: combined.reply.minimalCorrection,
+    meaningMatch: combined.reply.meaningMatch,
+    grammarAssessment: combined.reply.grammarAssessment,
+    naturalness: combined.reply.naturalnessAssessment,
+    comparison: combined.reply.comparison,
+    telemetry: combined.telemetry,
+    votePass: replies.map((reply) => testCase.allowed.includes(reply.verdict as JudgeVerdict)),
   };
 }
 
@@ -146,6 +166,15 @@ function report(rows: Row[]): void {
     console.log(`false rejections ${count((r) => r.falseRejected)}   (must be 0 to ship)`);
     console.log(`over-accepted    ${count((r) => r.overAccepted)}`);
     console.log(`target mismatch  ${count((r) => r.targetMismatch)}`);
+    const withVotes = judged.filter((r) => r.telemetry);
+    if (withVotes.length) {
+      const single = withVotes.flatMap((r) => r.votePass ?? []);
+      console.log(`votes per case   ${(single.length / withVotes.length).toFixed(1)}`);
+      console.log(`single-vote agreement ${single.filter(Boolean).length}/${single.length}  (combined ${count((r) => r.pass)}/${judged.length})`);
+      console.log(`split votes      ${withVotes.filter((r) => r.telemetry!.split).length}/${withVotes.length}`);
+      console.log(`not unanimous    ${withVotes.filter((r) => !r.telemetry!.unanimous).length}/${withVotes.length}`);
+      console.log(`wrong softened   ${withVotes.filter((r) => r.telemetry!.wrongDowngraded).length}/${withVotes.length}`);
+    }
     for (const row of judged.filter((r) => !r.pass)) {
       const testCase = JUDGE_CASES.find((c) => c.id === row.caseId);
       console.log(`  MISS ${row.caseId}: got ${row.verdict}, allowed ${testCase?.allowed.join('|')}${row.targetMismatch ? ` (target ${row.targetGrammar})` : ''}`);
@@ -162,6 +191,7 @@ async function main(): Promise<void> {
   const api = flag('api');
   if (!api) throw new Error('--api <assist base url> is required (or use --report)');
   const arms = (flags('arm').length ? flags('arm') : ['default']).map(parseArm);
+  const votes = Math.max(1, Number(flag('votes') ?? 1) || 1);
   const only = flag('only')?.split(',');
   const cases = JUDGE_CASES.filter((c) => !only || only.includes(c.id));
   const done = new Set(readRows(file).map((row) => `${row.caseId}|${row.arm}|${row.version}`));
@@ -171,7 +201,7 @@ async function main(): Promise<void> {
     for (const testCase of cases) {
       if (done.has(`${testCase.id}|${arm.label}|${PRODUCTION_JUDGE_VERSION}`)) continue;
       try {
-        const row = await judge(api, arm, testCase);
+        const row = await judge(api, arm, testCase, votes);
         if (row.error) {
           console.log(`SKIP ${arm.label} ${testCase.id}: ${row.error}`);
           if (++consecutiveFailures >= 3) throw new Error('three malformed replies in a row; stopping');

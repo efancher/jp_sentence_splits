@@ -15,7 +15,7 @@
  */
 
 /** Bump when a prompt or schema changes meaning; stored with attempts so old verdicts stay interpretable. */
-export const PRODUCTION_JUDGE_VERSION = 4;
+export const PRODUCTION_JUDGE_VERSION = 5;
 
 export const JUDGE_VERDICTS = ['wrong', 'understandable_but_unnatural', 'valid_different_nuance', 'fine'] as const;
 export type JudgeVerdict = (typeof JUDGE_VERDICTS)[number];
@@ -47,6 +47,8 @@ export interface StageAReply {
 }
 
 export interface StageBReply {
+  /** The model's own comparison of the interpreted meaning with the English. */
+  comparison: string;
   verdict: JudgeVerdict;
   meaningMatch: 'full' | 'partial' | 'poor';
   grammarAssessment: 'correct' | 'minor_errors' | 'major_errors';
@@ -326,6 +328,7 @@ export function parseStageB(reply: string): Parsed<StageBReply> {
     if (category) issues.push({ category, original: str(row.original), explanation: str(row.explanation) });
   }
   const value: StageBReply = {
+    comparison: str(raw.comparison),
     verdict,
     meaningMatch,
     grammarAssessment,
@@ -350,6 +353,54 @@ export function verdictInconsistency(reply: StageBReply): string | null {
     return 'verdict "wrong" with full meaning match and correct grammar';
   }
   return null;
+}
+
+/** Leniency order, most lenient first: used to break a split vote. */
+const LENIENCY: JudgeVerdict[] = ['fine', 'valid_different_nuance', 'understandable_but_unnatural', 'wrong'];
+
+/** How a shown verdict was reached. Logged with each judged attempt so noise stays measurable. */
+export interface JudgeTelemetry {
+  version: number;
+  /** One verdict per completed vote, in call order. */
+  votes: JudgeVerdict[];
+  unanimous: boolean;
+  /** No majority: the shown verdict is the median by leniency and the UI should say "not sure". */
+  split: boolean;
+  /** A `wrong` was softened because the model's own meaning_match was "full". */
+  wrongDowngraded: boolean;
+}
+
+export interface CombinedJudgement {
+  reply: StageBReply;
+  telemetry: JudgeTelemetry;
+}
+
+/**
+ * Combine independent judge runs of one answer: majority verdict, or on a split
+ * the median by leniency (an outlier never decides alone), then the guard that a
+ * `wrong` with a full meaning match is only unnatural. Pure.
+ */
+export function combineJudgements(replies: StageBReply[]): CombinedJudgement | null {
+  if (!replies.length) return null;
+  const votes = replies.map((reply) => reply.verdict);
+  const counts = new Map<JudgeVerdict, number>();
+  for (const verdict of votes) counts.set(verdict, (counts.get(verdict) ?? 0) + 1);
+  const majority = [...counts].find(([, count]) => count > votes.length / 2)?.[0];
+  const split = majority === undefined && votes.length > 1;
+  const sorted = [...votes].sort((a, b) => LENIENCY.indexOf(a) - LENIENCY.indexOf(b));
+  const chosen = majority ?? sorted[Math.floor((sorted.length - 1) / 2)]!;
+  const source = replies.filter((reply) => reply.verdict === chosen).sort((a, b) => b.confidence - a.confidence)[0]!;
+  const wrongDowngraded = chosen === 'wrong' && source.meaningMatch === 'full';
+  return {
+    reply: wrongDowngraded ? { ...source, verdict: 'understandable_but_unnatural' } : source,
+    telemetry: {
+      version: PRODUCTION_JUDGE_VERSION,
+      votes,
+      unanimous: new Set(votes).size === 1,
+      split,
+      wrongDowngraded,
+    },
+  };
 }
 
 /** A calibration case: what a competent judge may say about one learner answer. */
