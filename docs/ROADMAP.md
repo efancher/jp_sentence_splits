@@ -1438,8 +1438,12 @@ precedent).
   calibration suite in `src/lib/productionJudgeCases.ts`; run
   `scripts/production-judge-eval.ts --api <box> --dir <dir> [--arm label:model]`
   and re-run on any prompt/model change. Ship gate: zero false rejections of
-  correct answers. Default arm is the assist default (Haiku 5.5); Kimi K3 as an
-  alternate. Not yet run against a model.
+  correct answers. The judge runs exactly like the AI
+  assistant: the box `/assist` job (local CLIs with failover), using the same
+  learner-chosen backend (`quickmine.assistBackend`: auto / codex / claude /
+  opencode) via `runAssist`, which will take an optional backend in step 3. No
+  Edge Function and no per-token API; unavailable box = typed "judge
+  unavailable" result and the offline diff fallback. Eval arms are backends. Not yet run against a model.
 - **Prep job (step 2):** generate English prompt, context (speaker/listener/
   register/direction), chunks and hint text per introduced sentence on the box
   `/assist-runs` path; store like `Chapter.contextWalkthroughs` (verify first).

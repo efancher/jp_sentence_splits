@@ -4,7 +4,7 @@
  * /assist job path, and reports agreement with the allowed verdicts.
  *
  *   npx tsx scripts/production-judge-eval.ts --api http://host:port --dir /tmp/judge-eval \
- *     [--arm haiku:claude-haiku-5-5] [--arm kimi:kimi-k3] [--only gram-01,ok-01] [--report]
+ *     [--arm codex:@codex] [--arm claude:@claude] [--only gram-01,ok-01] [--report]
  *
  * Read-only against the app: it writes only `<dir>/results.jsonl`. Re-running skips
  * (case, arm) pairs already recorded; failures are not recorded so they retry.
@@ -43,7 +43,7 @@ interface Arm {
   backend: string | undefined;
 }
 
-/** `label:model[@backend]`; the default arm is the assist default model (Haiku 5.5 per ASSIST_MODEL_EVAL_PLAN). */
+/** `label[:model][@backend]`. Normally an arm is just a backend (`codex@codex`); bare `default` = the box's auto order, like the app's assistant. */
 function parseArm(text: string): Arm {
   const [label, rest = ''] = text.split(':');
   const [model, backend] = rest.split('@');
