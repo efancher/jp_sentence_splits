@@ -1,8 +1,13 @@
-# Deferred assistant queue (proposal)
+# Deferred assistant queue
 
-Status: **proposal, nothing built.** Written 2026-12-07 after the sentence
-production check shipped. Do not mark any part shipped without implementation
-evidence.
+Status: **phase 1 (production prep) built on branch `worktree-production-judge`,
+not pushed or deployed; phase 2 (deferred judge) not started.** Written
+2026-12-07. Built: migration `20261207020000_assist_requests.sql` (+ pg test),
+`src/lib/assistQueue.ts`, box worker `scripts/lib/assistQueueWorker.ts` with
+systemd units in `server/youtube-mining/deploy/`, and the
+`DeferredPrepQueue` panel in the book assistant. Not yet run against the live
+box; the timer is not installed. Apply currently runs when the panel opens, not
+yet on app start.
 
 ## Problem
 
@@ -46,7 +51,7 @@ state (root `AGENTS.md`: ratings are explicit learner choices).
 | column | notes |
 | --- | --- |
 | `id` | text/uuid primary key, client-generated so a retry is idempotent |
-| `user_id` | owner; the box sets it from the row, never from the request body |
+| `owner_id` (spec said `user_id`) | owner; the box sets it from the row, never from the request body |
 | `kind` | `production_prep` \| `production_judge` |
 | `payload` | JSON the box needs and nothing personal beyond book sentences (spec below) |
 | `status` | `pending` \| `running` \| `done` \| `failed` \| `cancelled` |
@@ -153,8 +158,9 @@ content, so judge rows expire (suggest 14 days) and are removed once applied.
 
 1. Timer cadence versus battery/rate use of the assistant backend; once a minute
    with a "nothing pending" fast exit is the starting suggestion.
-2. Out-of-credits behaviour: does the worker share the interactive path's
-   backend selection (`AssistBackend`) or have its own default?
+2. ~~Out-of-credits behaviour~~ Resolved: the worker uses backend `auto`; on
+   out-of-credits it pauses, returns the row to pending without spending an
+   attempt, and stops claiming for that run.
 
 ## Alternatives considered
 

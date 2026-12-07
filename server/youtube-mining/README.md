@@ -102,6 +102,19 @@ systemctl --user enable --now box-metrics.timer
 
 Once exposed, it's at `…/youtube-mining/status`.
 
+### Deferred assist queue worker
+
+Runs requests queued in Supabase (`assist_requests`) by devices that cannot
+reach the box, through the local `/assist-runs`. Needs `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` in the environment (never print them). A oneshot
+`systemd --user` timer runs it about once a minute:
+
+```bash
+cp deploy/assist-queue-worker.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now assist-queue-worker.timer
+```
+
 ### YouTube's bot-check (cloud/datacenter IPs)
 
 YouTube blocks yt-dlp requests from most cloud/datacenter IPs (this box

@@ -27,6 +27,14 @@ and possible extensions. This snapshot does not certify a live deployment.
   `production.variation`, ignored by placement and timing). Playwright spec
   covers the variation flow (Chromium and WebKit).
 
+- Deferred assistant queue, phase 1 (2026-12-07, branch `worktree-production-judge`,
+  not pushed): a device off the tailnet can queue production prep in the cloud-only
+  `assist_requests` table; a box `systemd --user` timer worker runs it through
+  `/assist-runs` and the client validates and applies finished replies when the
+  book assistant panel opens. Migration `20261207020000` not applied; timer not
+  installed; not run against the live box. Judge deferral (phase 2) not built.
+  Design: [DEFERRED_ASSIST_QUEUE](DEFERRED_ASSIST_QUEUE.md).
+
 - Per-book audio and translation (2026-12-05): `SentenceAudio.bookId` and
   `BookSentence.translation` (migration `20261205000000`, `book_sentences.translation`)
   stop books that share a sentence from sharing one clip/translation; the
