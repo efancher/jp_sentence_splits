@@ -170,6 +170,14 @@ export const READ_CHECK_STEP_MINUTES = 1;
 export const READ_CHECK_CANDIDATE_LIMIT = 30;
 
 /**
+ * Write checks (write the sentence in Japanese from its English prompt, see src/lib/productionPlacement.ts):
+ * at most this many per plan, about two minutes each, drawn from the `review` bucket after the Read checks.
+ */
+export const WRITE_CHECK_STEPS_PER_PLAN = 2;
+export const WRITE_CHECK_STEP_MINUTES = 2;
+export const WRITE_CHECK_CANDIDATE_LIMIT = 20;
+
+/**
  * Ear tiles / Dictation steps in the reader (the replacement for the audio review cards, see
  * src/lib/listeningTools.ts): at most this many per plan, drawn from the `review` bucket after the Read checks.
  */

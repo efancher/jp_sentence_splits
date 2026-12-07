@@ -19,6 +19,8 @@ import {
   LISTENING_TOOL_STEP_MINUTES,
   READ_CHECK_STEPS_PER_PLAN,
   READ_CHECK_STEP_MINUTES,
+  WRITE_CHECK_STEPS_PER_PLAN,
+  WRITE_CHECK_STEP_MINUTES,
   MAX_NEGLECT_BOOST,
   MODE_ACTIVITY_ESTIMATE_MINUTES,
   NEGLECT_WINDOW_DAYS,
@@ -378,6 +380,15 @@ export interface ReadCheckCandidate {
   waiting: number;
 }
 
+/** A walked-through sentence whose next Write check is due (see src/lib/productionPlacement.ts). */
+export interface WriteCheckCandidate {
+  bookId: string;
+  sentenceId: string;
+  preview: string;
+  reason: string;
+  waiting: number;
+}
+
 /** A sentence due for an Ear tiles or Dictation round in the reader (see src/lib/listeningTools.ts). */
 export interface ListeningToolCandidate {
   bookId: string;
@@ -472,6 +483,8 @@ export interface SessionPlannerInput {
   exploreCandidates: ExploreCandidate[];
   /** Sentences due for a Read check, most urgent first. Drafted into the `review` bucket (sentence cards are replaced by these). */
   readCheckCandidates?: ReadCheckCandidate[];
+  /** Sentences due for a Write check (English prompt → Japanese), most urgent first. Drafted into the `review` bucket after the Read checks. */
+  writeCheckCandidates?: WriteCheckCandidate[];
   /** Sentences due for an Ear tiles or Dictation round in the reader, most urgent first. Drafted into the `review` bucket after the Read checks. */
   listeningToolCandidates?: ListeningToolCandidate[];
   /** Sentences due for a Word check in the reader, most urgent first. Drafted into the `review` bucket ahead of the Read checks. */
@@ -515,6 +528,8 @@ export interface PlannerStepDraft {
   grammarCheck?: boolean;
   /** A Read check in the reader (see PlannerSessionStep.readCheck), not a walkthrough. */
   readCheck?: boolean;
+  /** A Write check in the reader (see PlannerSessionStep.writeCheck), not a walkthrough. */
+  writeCheck?: boolean;
   /** An Ear tiles or Dictation round in the reader (see PlannerSessionStep.readerTool). */
   readerTool?: 'tiles' | 'dictate' | 'reading';
   /** A phrase shadow (see PlannerSessionStep.phrase). */
@@ -626,6 +641,33 @@ function buildReadCheckSteps(candidates: readonly ReadCheckCandidate[], budgetMi
       readCheck: true,
     });
     remaining -= READ_CHECK_STEP_MINUTES;
+  }
+  return steps;
+}
+
+/** Write check steps for the sentences due, within the review budget left after the Read checks. */
+function buildWriteCheckSteps(candidates: readonly WriteCheckCandidate[], budgetMinutes: number): PlannerStepDraft[] {
+  const steps: PlannerStepDraft[] = [];
+  let remaining = budgetMinutes;
+  for (const candidate of candidates.slice(0, WRITE_CHECK_STEPS_PER_PLAN)) {
+    if (WRITE_CHECK_STEP_MINUTES > remaining) break;
+    steps.push({
+      id: draftStepId(),
+      bucket: 'review',
+      activityType: SYNTHETIC_ACTIVITY_TYPES.sentenceLearning,
+      targetKind: 'sentence_learning',
+      bookId: candidate.bookId,
+      sentenceId: candidate.sentenceId,
+      label: `Write check: ${candidate.preview}`,
+      estimatedMinutes: WRITE_CHECK_STEP_MINUTES,
+      reason:
+        steps.length === 0 && candidate.waiting > 1
+          ? `${candidate.reason} (${candidate.waiting} sentences waiting for a Write check)`
+          : candidate.reason,
+      status: 'pending',
+      writeCheck: true,
+    });
+    remaining -= WRITE_CHECK_STEP_MINUTES;
   }
   return steps;
 }
@@ -1003,6 +1045,7 @@ export function sessionStepTargetPath(step: PlannerSessionStep): string | null {
       if (!step.bookId || !step.sentenceId) return null;
       // A Word check opens the reader with that sentence's word check ready; query-free like every step path.
       if (step.readCheck) return `/books/${step.bookId}/recall/${step.sentenceId}`;
+      if (step.writeCheck) return `/books/${step.bookId}/write/${step.sentenceId}`;
       if (step.readerTool) return `/books/${step.bookId}/${step.readerTool}/${step.sentenceId}`;
       if (step.grammarCheck) return `/books/${step.bookId}/grammar-check/${step.sentenceId}`;
       if (step.wordCheck) {
@@ -1032,6 +1075,8 @@ export function buildRecommendedSession(input: SessionPlannerInput): Recommended
   const rankedReview = rankReviewPriorities([...input.retainDue, ...input.practiceDue], reviewLimit);
   const readCheckMinutes =
     Math.min(READ_CHECK_STEPS_PER_PLAN, input.readCheckCandidates?.length ?? 0) * READ_CHECK_STEP_MINUTES;
+  const writeCheckMinutes =
+    Math.min(WRITE_CHECK_STEPS_PER_PLAN, input.writeCheckCandidates?.length ?? 0) * WRITE_CHECK_STEP_MINUTES;
   const listeningToolMinutes =
     Math.min(LISTENING_TOOL_STEPS_PER_PLAN, input.listeningToolCandidates?.length ?? 0) * LISTENING_TOOL_STEP_MINUTES;
   const wordCheckMinutes =
@@ -1039,7 +1084,7 @@ export function buildRecommendedSession(input: SessionPlannerInput): Recommended
   const grammarCheckMinutes =
     Math.min(GRAMMAR_CHECK_REVIEW_STEPS_PER_PLAN, input.grammarCheckCandidates?.length ?? 0) * GRAMMAR_CHECK_REVIEW_STEP_MINUTES;
   const reviewCeiling =
-    reviewBatchCostMinutes(rankedReview, reviewLimit) + readCheckMinutes + wordCheckMinutes + grammarCheckMinutes + listeningToolMinutes;
+    reviewBatchCostMinutes(rankedReview, reviewLimit) + readCheckMinutes + writeCheckMinutes + wordCheckMinutes + grammarCheckMinutes + listeningToolMinutes;
 
   // Every bucket — not just review — is clamped to what its candidate list
   // can actually spend. Without this, minutes freed by a capped bucket get
@@ -1095,11 +1140,15 @@ export function buildRecommendedSession(input: SessionPlannerInput): Recommended
     : buildGrammarCheckReviewSteps(untaken(input.grammarCheckCandidates), reviewLeft);
   reviewLeft -= spent(grammarCheckSteps);
   for (const step of grammarCheckSteps) taken.add(step.sentenceId);
+  // Write checks (at most two) go first: the cheap, plentiful Read checks would otherwise use up the review budget.
+  const writeCheckSteps = buildWriteCheckSteps(untaken(input.writeCheckCandidates), reviewLeft);
+  reviewLeft -= spent(writeCheckSteps);
+  for (const step of writeCheckSteps) taken.add(step.sentenceId);
   const readCheckSteps = buildReadCheckSteps(untaken(input.readCheckCandidates), reviewLeft);
   reviewLeft -= spent(readCheckSteps);
   for (const step of readCheckSteps) taken.add(step.sentenceId);
   const listeningToolSteps = buildListeningToolSteps(untaken(input.listeningToolCandidates), reviewLeft);
-  const reviewSteps = [...reviewBatchSteps, ...wordCheckSteps, ...grammarCheckSteps, ...readCheckSteps, ...listeningToolSteps];
+  const reviewSteps = [...reviewBatchSteps, ...wordCheckSteps, ...grammarCheckSteps, ...writeCheckSteps, ...readCheckSteps, ...listeningToolSteps];
   const allSteps = [
     ...exploreSteps,
     ...shadowSteps,
@@ -1127,6 +1176,12 @@ export function buildRecommendedSession(input: SessionPlannerInput): Recommended
     const waiting = readCheckSteps.length > 0 ? input.readCheckCandidates![0]!.waiting : 0;
     explanation.push(
       `${waiting} walked-through sentence${waiting === 1 ? ' is' : 's are'} due for a Read check; ${readCheckSteps.length} ${readCheckSteps.length === 1 ? 'is' : 'are'} in today's plan.`,
+    );
+  }
+  if (writeCheckSteps.length > 0) {
+    const waiting = input.writeCheckCandidates![0]!.waiting;
+    explanation.push(
+      `${waiting} walked-through sentence${waiting === 1 ? ' is' : 's are'} due to write in Japanese; ${writeCheckSteps.length} ${writeCheckSteps.length === 1 ? 'is' : 'are'} in today's plan.`,
     );
   }
   const plannedMinutes = ALL_SESSION_BUCKETS.reduce((sum, mode) => sum + allocation[mode], 0);

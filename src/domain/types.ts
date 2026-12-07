@@ -1709,6 +1709,8 @@ export interface PlannerSessionStep {
   grammarCheck?: boolean;
   /** `sentence_learning` only: a Read check (`/books/:bookId/recall/:sentenceId`) — read the sentence unaided in the reader, then judge it — not a walkthrough. Sits in the `review` bucket. */
   readCheck?: boolean;
+  /** `sentence_learning` only: a Write check (`/books/:bookId/write/:sentenceId`) — write the sentence in Japanese from its English prompt in the reader — not a walkthrough. Sits in the `review` bucket. */
+  writeCheck?: boolean;
   /** `sentence_learning` only: an Ear tiles, Dictation or Reading check round in the reader (`/books/:bookId/tiles|dictate|reading/:sentenceId`), not a walkthrough. Sits in the `review` bucket. */
   readerTool?: 'tiles' | 'dictate' | 'reading';
   /** `shadow` only: a phrase shadow (mark a span, then rate it), drafted while whole-sentence shadowing is paused. Opens the same reader path. */

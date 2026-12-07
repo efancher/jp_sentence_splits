@@ -32,6 +32,7 @@ import {
   readCheckReason,
   sentencesDueForReadCheck,
 } from '../../lib/readCheck';
+import { sentencesDueForWriteCheck, writeCheckReason } from '../../lib/productionPlacement';
 import { MARKED_WORD_KEY_PREFIX, markedSurfacesIn } from '../../lib/markedWords';
 import { shadowRevisitDue, summarizeShadowPasses, type ShadowPass } from '../../lib/shadowSchedule';
 import { sentencesNeedingPhraseWork } from '../../lib/phraseShadow';
@@ -126,6 +127,7 @@ import {
   type WordCheckCandidate,
   type GrammarCheckCandidate,
   type ReadCheckCandidate,
+  type WriteCheckCandidate,
   type GrammarNoticingCandidate,
   type RecentActivityEvent,
   type RecommendedSession,
@@ -148,6 +150,7 @@ import {
   WORD_CHECK_CANDIDATE_LIMIT,
   GRAMMAR_CHECK_CANDIDATE_LIMIT,
   READ_CHECK_CANDIDATE_LIMIT,
+  WRITE_CHECK_CANDIDATE_LIMIT,
   WEAK_WORD_REVISIT_MIN_GAP_DAYS,
   isSentenceCardSubject,
   EXPLORE_SENTENCE_PREVIEW_LIMIT,
@@ -630,6 +633,47 @@ export async function findReadCheckCandidates(
     sentenceId: entry.sentenceId,
     preview: sentences[index]?.japanese.slice(0, 24) ?? '',
     reason: readCheckReason(entry),
+    waiting: reachable.length,
+  }));
+}
+
+/**
+ * Walked-through sentences due for a Write check (src/lib/productionPlacement.ts), most urgent first: introduced,
+ * in an active unshelved book, and carrying `productionPrep`. Selection only: nothing is stored.
+ */
+export async function findWriteCheckCandidates(
+  limit: number,
+  excluded: ReadonlySet<string> = new Set(),
+  now: Date = new Date(),
+): Promise<WriteCheckCandidate[]> {
+  const db = getDb();
+  const extras = await db.sentenceExtras.toArray();
+  const prepIds = extras.filter((extra) => extra.productionPrep && !excluded.has(extra.id)).map((extra) => extra.id);
+  if (prepIds.length === 0) return [];
+  const [introduced, events, books, suspendedIndex] = await Promise.all([
+    getIntroducedSentenceIds(prepIds),
+    readAllLearningEventsForPass(),
+    db.books.toArray(),
+    loadSuspendedBookIndex(),
+  ]);
+  const due = sentencesDueForWriteCheck(events, new Set(prepIds.filter((id) => introduced.has(id))), now);
+  if (due.length === 0) return [];
+  const activeBooks = new Set(books.filter(isBookInStudyRotation).map((book) => book.id));
+  const memberships = await bookSentencesForSentences(due.map((entry) => entry.sentenceId));
+  const membershipBySentence = new Map<string, BookSentence>();
+  for (const membership of memberships) {
+    if (!activeBooks.has(membership.bookId)) continue;
+    if (suspendedIndex && membershipIsShelved(membership, suspendedIndex)) continue;
+    if (!membershipBySentence.has(membership.sentenceId)) membershipBySentence.set(membership.sentenceId, membership);
+  }
+  const reachable = due.filter((entry) => membershipBySentence.has(entry.sentenceId));
+  const picked = reachable.slice(0, limit);
+  const sentences = await db.sentences.bulkGet(picked.map((entry) => entry.sentenceId));
+  return picked.map((entry, index) => ({
+    bookId: membershipBySentence.get(entry.sentenceId)!.bookId,
+    sentenceId: entry.sentenceId,
+    preview: sentences[index]?.japanese.slice(0, 24) ?? '',
+    reason: writeCheckReason(entry),
     waiting: reachable.length,
   }));
 }
@@ -2206,6 +2250,7 @@ async function gatherSessionPlannerInput(
     recentActivity,
     shadowCandidatesFound,
     readCheckCandidates,
+    writeCheckCandidates,
     listeningToolCandidates,
     wordCheckCandidates,
     grammarCheckCandidates,
@@ -2228,6 +2273,9 @@ async function gatherSessionPlannerInput(
     // The planner drops any sentence it actually drafts a Fresh try for (a full walkthrough already covers it).
     timer.time('findReadCheckCandidates', () =>
       findReadCheckCandidates(READ_CHECK_CANDIDATE_LIMIT, exclude.sentenceIds, now),
+    ),
+    timer.time('findWriteCheckCandidates', () =>
+      findWriteCheckCandidates(WRITE_CHECK_CANDIDATE_LIMIT, exclude.sentenceIds, now),
     ),
     // Reading checks on words just missed in the reader come first, ahead of the listening rounds.
     timer.time('findListeningToolCandidates', async () => {
@@ -2361,6 +2409,7 @@ async function gatherSessionPlannerInput(
     practiceDue,
     exploreCandidates,
     readCheckCandidates,
+    writeCheckCandidates,
     listeningToolCandidates,
     wordCheckCandidates,
     grammarCheckCandidates,
