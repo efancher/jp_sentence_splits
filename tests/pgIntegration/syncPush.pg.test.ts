@@ -252,6 +252,15 @@ describe.skipIf(!PG_TESTS_ENABLED)('push against real Postgres + RLS', () => {
     expect(scalar(`select coalesce(grammar_checked::text, 'null') from sentence_extras where id = 'sent_plain'`)).toBe('null');
   });
 
+  it('pushes production prep as jsonb on a sentence extras row', async () => {
+    await device(USER_A);
+    const stamp = '2026-12-07T00:00:00.000Z';
+    const productionPrep = { prompt: 'I go.', context: {}, hints: [{ japanese: '行く', meaning: 'go' }], version: 1 };
+    notifySync('sentence_extras', 'sent_prep', { id: 'sent_prep', productionPrep, createdAt: stamp, updatedAt: stamp });
+    expect(await drain()).toEqual([undefined]);
+    expect(scalar(`select production_prep->>'prompt' from sentence_extras where id = 'sent_prep'`)).toBe('I go.');
+  });
+
   it('keeps mining-import tracking private to its owner', async () => {
     await device(USER_A);
     await beginMiningImport({ sourceId: 'https://cdn.example.com/x.mp3', sourceType: 'youtube', title: 'X', jobId: 'job-a' });

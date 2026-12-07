@@ -1445,6 +1445,8 @@ export interface SentenceExtras {
   contextWalkthrough?: ContextWalkthrough;
   /** True once the book assistant's grammar extra has looked at this sentence, even if it found nothing to link. */
   grammarChecked?: boolean;
+  /** Sentence-production practice prep (English prompt, situation, revealable hints) drafted by the book assistant. */
+  productionPrep?: import('../lib/productionPrep').ProductionPrep;
   createdAt: string;
   updatedAt: string;
 }

@@ -1163,6 +1163,7 @@ export interface SentenceExtrasPatch {
   constructionDraft?: ConstructionLayer[];
   contextWalkthrough?: ContextWalkthrough;
   grammarChecked?: boolean;
+  productionPrep?: SentenceExtras['productionPrep'];
 }
 
 /** Merges AI drafts into per-sentence `sentence_extras` rows (one small synced row per sentence, not the book row). */

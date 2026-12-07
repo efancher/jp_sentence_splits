@@ -1054,6 +1054,8 @@ export function sentenceExtrasToRemote(extras: SentenceExtras, ownerId: string, 
     context_walkthrough: extras.contextWalkthrough ?? null,
     // Only sent when set, so a push still works on a database that has not run the grammar_checked migration yet.
     ...(extras.grammarChecked ? { grammar_checked: true } : {}),
+    // Same reason: only sent when set, so unmigrated databases still accept pushes.
+    ...(extras.productionPrep ? { production_prep: extras.productionPrep } : {}),
     created_at: extras.createdAt,
     updated_at: extras.updatedAt,
     deleted_at: null,
@@ -1070,6 +1072,7 @@ export function remoteToSentenceExtras(row: Record<string, unknown>): SentenceEx
     constructionDraft: (row.construction_draft as SentenceExtras['constructionDraft'] | null) ?? undefined,
     contextWalkthrough: (row.context_walkthrough as SentenceExtras['contextWalkthrough'] | null) ?? undefined,
     grammarChecked: row.grammar_checked ? true : undefined,
+    productionPrep: (row.production_prep as SentenceExtras['productionPrep'] | null) ?? undefined,
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };

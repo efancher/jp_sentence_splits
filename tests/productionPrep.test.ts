@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { buildProductionPrompt, parseProductionReply } from '../src/lib/productionPrep';
+import { buildProductionPrompt, parseProductionReply, type ProductionPrep } from '../src/lib/productionPrep';
+import { remoteToSentenceExtras, sentenceExtrasToRemote } from '../src/sync/mappers';
+
+describe('sentence extras productionPrep sync mapping', () => {
+  const now = '2026-12-07T00:00:00.000Z';
+  const prep: ProductionPrep = { prompt: 'I go.', context: {}, hints: [{ japanese: '行く', meaning: 'go' }], version: 1 };
+
+  it('only sends production_prep when set, and round-trips it', () => {
+    expect(sentenceExtrasToRemote({ id: 's', createdAt: now, updatedAt: now }, 'o', 1)).not.toHaveProperty('production_prep');
+    const remote = sentenceExtrasToRemote({ id: 's', productionPrep: prep, createdAt: now, updatedAt: now }, 'o', 1);
+    expect(remote.production_prep).toEqual(prep);
+    expect(remoteToSentenceExtras({ ...remote }).productionPrep).toEqual(prep);
+    expect(remoteToSentenceExtras({ id: 's', created_at: now, updated_at: now, production_prep: null }).productionPrep).toBeUndefined();
+  });
+});
 
 const sentences = [{ japanese: '朝ご飯を一人で食べた。' }, { japanese: 'ありがとう。' }, { japanese: '行く。' }];
 
