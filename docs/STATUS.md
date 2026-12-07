@@ -21,7 +21,11 @@ and possible extensions. This snapshot does not certify a live deployment.
   `/books/:id/write/:sentenceId`, due the day after the walkthrough then
   1/2/4/8/16/32 days by good days); the card opens at a placement rung derived
   from past attempts (two easy attempts drop it one rung, never raised
-  automatically, learner can choose it).
+  automatically, learner can choose it). Write checks are interleaved by grammar
+  family, and after an attempt the card can offer up to two variation prompts
+  (same pattern, one dimension changed; prep version 2, tagged
+  `production.variation`, ignored by placement and timing). Playwright spec
+  covers the variation flow (Chromium and WebKit).
 
 - Per-book audio and translation (2026-12-05): `SentenceAudio.bookId` and
   `BookSentence.translation` (migration `20261205000000`, `book_sentences.translation`)
