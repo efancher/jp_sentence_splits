@@ -33,6 +33,14 @@ describe('planExtraTasks', () => {
     expect(prompt).not.toContain('PART 1');
     expect(prompt).not.toContain('STRUCTURE THESE');
   });
+
+  it('tells grammar replies to head sections with the S-number, not a count from 1', () => {
+    const tasks = planExtraTasks(sentences, only('grammar'), 3);
+    const prompt = buildExtraPrompt(tasks[1]!, sentences);
+    expect(prompt).toContain('(N = the S-number shown, e.g. "=== Sentence 4 ===", never a count from 1)');
+    expect(prompt).toContain('\n=== Sentence 4 ===\nPATTERN:');
+    expect(prompt).not.toContain('=== Sentence 1 ===');
+  });
 });
 
 describe('validateExtraReply', () => {

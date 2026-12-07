@@ -111,7 +111,13 @@ export function buildExtraPrompt(
       .replace('in "STRUCTURE THESE"', 'in the requested range')
       .replace('Cover every sentence from PART 1', 'Cover every sentence in the requested range')
       .replace('You have the whole transcript above', 'You have the neighbouring sentences below')
-      .replace(/PART 1/g, 'the numbered sentences'),
+      .replace(/PART 1/g, 'the numbered sentences')
+      // Headers cite the S-number, but the shared examples say "Sentence 1": models copy that and count from 1.
+      .replace(
+        /^(Under each "=== Sentence N ===" header)(?! \(N =)/,
+        `$1 (N = the S-number shown, e.g. "=== Sentence ${task.from} ===", never a count from 1)`,
+      )
+      .replace(/^=== Sentence 1 ===$/, `=== Sentence ${task.from} ===`),
   );
   const wanted = task.handles ? new Set(task.handles) : null;
   const range =
