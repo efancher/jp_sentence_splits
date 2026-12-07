@@ -1483,8 +1483,25 @@ precedent).
   real box; stop the box and confirm the "checker isn't available" message and
   that "Show the model" and rating still work; rate it and confirm a Review is
   not created (Progress/Review counts unchanged).
-- **Placement (step 4):** two consecutive easy unassisted successes before the
-  starting rung drops; hints are never punished; learner can set the rung.
+- **Placement and planner step (step 4, built 2026-12-07):** a card opens at a
+  rung (2 words + grammar shown, 1 words shown, 0 blank; new sentences start
+  at 2). Two consecutive "Easy" attempts that needed nothing beyond the rung
+  drop the next start by one; a struggle, needed-help or extra hints only
+  restart the count, never raise the rung. The learner can pick the rung in the
+  card ("Starting support"); the choice is recorded as `startRung` and carries
+  on. All derived from `production_attempt` events (`productionPlacement.ts`),
+  no new table or migration. The planner drafts up to two 2-minute
+  "Write check" review steps (`/books/:id/write/:sentenceId`) for introduced
+  sentences with `productionPrep` and a walkthrough on record: first due the
+  day after the walkthrough, then after 1/2/4/8/16/32 days by good days,
+  needed-help first. Drafted before Read checks so cheap Read checks do not
+  use up the review budget. Jsdom, planner and Playwright tests pass; the
+  introduced-sentence gate was tested on fixtures only (no production
+  diagnostic run). **Manual test plan:** with a walked-through sentence that
+  has prep, open today's plan the next day and confirm a "Write check" step;
+  open it and confirm hints are pre-opened; write it, rate Easy twice on
+  separate days and confirm the third opening starts with grammar closed;
+  change "Starting support" and confirm the next opening honours it.
 - **Grammar families (step 5):** vary one dimension at a time; interleave
   families later without naming the construction.
 

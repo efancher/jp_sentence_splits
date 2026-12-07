@@ -297,7 +297,13 @@ and may check it with the two-stage judge (`productionJudge.ts` /
 guard) run on the box `/assist` with the learner's backend. The judge is
 feedback only; the learner self-rates Easy / Struggled / Needed help, logged as
 a `production_attempt` sentence learning event (judge verdict, telemetry, hints
-opened, disagreement). No Review/FSRS effect.
+opened, disagreement, `startRung`). No Review/FSRS effect. The card opens at a
+placement rung from `productionPlacement.ts` (2 words + grammar shown, 1 words,
+0 blank; two consecutive easy attempts drop it; learner can override with
+"Starting support"). The planner drafts "Write check" review steps
+(`PlannerSessionStep.writeCheck`, `findWriteCheckCandidates` in
+`learningOrchestrator.ts`) for introduced sentences with prep; they are not
+counted as lessons.
 
 ### 0. Learning Orchestrator — `HomePage.tsx` (`/`, the index route),
 `SessionRunnerPage.tsx` (`/session/:sessionId`)

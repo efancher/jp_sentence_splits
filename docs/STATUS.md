@@ -16,8 +16,12 @@ and possible extensions. This snapshot does not certify a live deployment.
   optional box judge (3-vote v5), self-rated Easy / Struggled / Needed help,
   logged as `production_attempt` events with judge telemetry. Never touches
   Review/FSRS. Migrations `20261207000000` and `20261207010000` are not applied
-  to production. Jsdom + pg tests only; not yet run against the live box or in
-  a browser. No planner step yet.
+  to production. Not yet run against the live box. Planner: up to two "Write
+  check" review steps per plan (`writeCheck` flag, route
+  `/books/:id/write/:sentenceId`, due the day after the walkthrough then
+  1/2/4/8/16/32 days by good days); the card opens at a placement rung derived
+  from past attempts (two easy attempts drop it one rung, never raised
+  automatically, learner can choose it).
 
 - Per-book audio and translation (2026-12-05): `SentenceAudio.bookId` and
   `BookSentence.translation` (migration `20261205000000`, `book_sentences.translation`)
