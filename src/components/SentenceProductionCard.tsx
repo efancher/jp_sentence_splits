@@ -1,0 +1,226 @@
+import { useMemo, useState } from 'react';
+
+import { createId } from '../lib/ids';
+import { runAssist } from '../lib/miningApi';
+import type { AssistBackend } from '../lib/assistRun';
+import {
+  EMPTY_LADDER,
+  SELF_RATING_LABELS,
+  SELF_RATING_OUTCOME,
+  buildAttemptDetail,
+  grammarHintLines,
+  revealNext,
+  visibleHints,
+  type GrammarHintPattern,
+  type HintLadder,
+  type SelfRating,
+} from '../lib/productionAttempt';
+import { runProductionJudge, type JudgeAsk } from '../lib/productionJudgeRun';
+import type { CombinedJudgement, JudgeVerdict } from '../lib/productionJudge';
+import type { ProductionPrep } from '../lib/productionPrep';
+
+import type { LessonEventInput } from './TargetLessonCard';
+
+const ASSIST_BACKEND_KEY = 'quickmine.assistBackend';
+
+export function storedAssistBackend(): AssistBackend {
+  try {
+    const saved = localStorage.getItem(ASSIST_BACKEND_KEY);
+    return saved === 'claude' || saved === 'opencode' || saved === 'codex' ? saved : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+const VERDICT_TEXT: Record<JudgeVerdict, string> = {
+  fine: 'This works as a way to say it.',
+  valid_different_nuance: 'This works, with a slightly different nuance from the model.',
+  understandable_but_unnatural: 'Understandable, but it sounds unnatural.',
+  wrong: 'This does not say the same thing yet.',
+};
+
+type Phase = 'writing' | 'rating' | 'recorded';
+
+export function SentenceProductionCard({
+  sentence,
+  prep,
+  grammar,
+  targetGrammar,
+  visitId,
+  quietMode,
+  judge,
+  onEvent,
+  onClose,
+}: {
+  sentence: { id: string; japanese: string };
+  prep: ProductionPrep;
+  grammar: GrammarHintPattern[];
+  targetGrammar?: string;
+  visitId: string;
+  quietMode: boolean;
+  /** Injected for tests; defaults to the box assistant with the learner's chosen backend. */
+  judge?: JudgeAsk;
+  onEvent: (event: LessonEventInput) => void;
+  onClose: () => void;
+}) {
+  const [answer, setAnswer] = useState('');
+  const [ladder, setLadder] = useState<HintLadder>(EMPTY_LADDER);
+  const [phase, setPhase] = useState<Phase>('writing');
+  const [tries, setTries] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [judged, setJudged] = useState<{ judgement: CombinedJudgement; backend: string | null } | null>(null);
+  const [disagreed, setDisagreed] = useState(false);
+
+  const limits = useMemo(
+    () => ({ vocabTotal: prep.hints.length, grammarMax: (grammar.length === 0 ? 0 : grammar.some((p) => p.template) ? 2 : 1) as 0 | 1 | 2 }),
+    [prep.hints.length, grammar],
+  );
+  const backend = useMemo(() => storedAssistBackend(), []);
+  const ctx = prep.context;
+  const contextText = [ctx.speaker && ctx.listener ? `${ctx.speaker} → ${ctx.listener}` : ctx.speaker, ctx.register, ctx.setting].filter(Boolean).join(' · ');
+
+  async function check() {
+    const text = answer.trim();
+    if (!text) return;
+    setBusy(true);
+    setProblem(null);
+    setTries((n) => n + 1);
+    let usedBackend: string | null = null;
+    const ask: JudgeAsk =
+      judge ??
+      (async (prompt, label) => {
+        const result = await runAssist(prompt, { backend, label });
+        usedBackend = result.backend;
+        return result.reply;
+      });
+    const result = await runProductionJudge(
+      { english: prep.prompt, answer: text, reference: sentence.japanese, context: prep.context, targetGrammar },
+      ask,
+    );
+    setBusy(false);
+    if (result.ok) {
+      setJudged({ judgement: result.judgement, backend: usedBackend });
+    } else {
+      setJudged(null);
+      setProblem(result.problem);
+    }
+  }
+
+  function record(rating: SelfRating) {
+    const detail = buildAttemptDetail({
+      prepVersion: prep.version,
+      ladder,
+      tries: Math.max(tries, 1),
+      judged: judged ? { reply: judged.judgement.reply, telemetry: judged.judgement.telemetry, backend: judged.backend } : undefined,
+      disagreed,
+    });
+    onEvent({
+      id: createId('sl_event'),
+      visitId,
+      action: 'production_attempt',
+      sentenceId: sentence.id,
+      outcome: SELF_RATING_OUTCOME[rating],
+      assessmentSource: 'self',
+      learnerAnswer: answer.trim() || undefined,
+      quietMode,
+      production: detail,
+    });
+    setPhase('recorded');
+  }
+
+  const grammarLines = grammarHintLines(grammar, ladder.grammarLevel);
+  const hints = visibleHints(prep.hints, ladder);
+  const split = judged?.judgement.telemetry.split;
+
+  return (
+    <section className="panel stack" aria-label="Write it in Japanese" style={{ gap: '0.5rem' }}>
+      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <strong>Write it in Japanese</strong>
+        <button type="button" onClick={onClose}>Back to the walkthrough</button>
+      </div>
+      <div className="stack" style={{ gap: '0.15rem' }}>
+        <div lang="en"><strong>{prep.prompt}</strong></div>
+        {contextText ? <div className="muted" aria-label="Context">{contextText}</div> : null}
+      </div>
+
+      {phase === 'writing' ? (
+        <>
+          <textarea rows={2} lang="ja" aria-label="Your Japanese" value={answer} onChange={(event) => setAnswer(event.target.value)} />
+          <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button type="button" className="primary" disabled={busy || !answer.trim()} onClick={() => void check()}>
+              {busy ? 'Checking…' : judged || problem ? 'Check again' : 'Check my Japanese'}
+            </button>
+            {ladder.vocabRevealed < limits.vocabTotal ? (
+              <button type="button" onClick={() => setLadder((l) => revealNext(l, 'vocab', limits))}>
+                Hint: next word ({ladder.vocabRevealed}/{limits.vocabTotal})
+              </button>
+            ) : null}
+            {ladder.grammarLevel < limits.grammarMax ? (
+              <button type="button" onClick={() => setLadder((l) => revealNext(l, 'grammar', limits))}>
+                {ladder.grammarLevel === 0 ? 'Hint: grammar' : 'Hint: grammar structure'}
+              </button>
+            ) : null}
+            {!ladder.referenceShown ? (
+              <button type="button" onClick={() => setLadder((l) => revealNext(l, 'reference', limits))}>Show the model</button>
+            ) : null}
+          </div>
+
+          {hints.length > 0 ? (
+            <ul aria-label="Word hints" style={{ margin: 0, paddingLeft: '1.1rem' }}>
+              {hints.map((hint) => <li key={hint.japanese}><span className="jp">{hint.japanese}</span> — {hint.meaning}</li>)}
+            </ul>
+          ) : null}
+          {grammarLines.length > 0 ? (
+            <ul aria-label="Grammar hints" style={{ margin: 0, paddingLeft: '1.1rem' }}>
+              {grammarLines.map((line) => <li key={line} className="jp">{line}</li>)}
+            </ul>
+          ) : null}
+
+          {judged ? (
+            <div role="status" className="stack" style={{ gap: '0.2rem' }}>
+              {split ? (
+                <div>Not sure about this one — the checks disagreed. Compare with the model and judge for yourself.</div>
+              ) : (
+                <div>{VERDICT_TEXT[judged.judgement.reply.verdict]}</div>
+              )}
+              {judged.judgement.reply.positiveFeedback?.map((line) => <div key={line} className="muted">{line}</div>)}
+              {judged.judgement.reply.minimalCorrection ? (
+                <div><span className="muted">A small fix: </span><span className="jp">{judged.judgement.reply.minimalCorrection}</span></div>
+              ) : null}
+              {judged.judgement.reply.correctionExplanation ? <div className="muted">{judged.judgement.reply.correctionExplanation}</div> : null}
+              <label className="row" style={{ gap: '0.3rem' }}>
+                <input type="checkbox" checked={disagreed} onChange={(event) => setDisagreed(event.target.checked)} />
+                I disagree with this feedback
+              </label>
+            </div>
+          ) : null}
+          {problem ? (
+            <div role="status" className="muted">
+              The checker isn&rsquo;t available ({problem}). Show the model and compare it yourself.
+            </div>
+          ) : null}
+          {ladder.referenceShown ? <div><span className="muted">Model: </span><span className="jp jp-lg">{sentence.japanese}</span></div> : null}
+          <button type="button" onClick={() => setPhase('rating')}>I&rsquo;m done — rate it</button>
+        </>
+      ) : (
+        <>
+          <div><span className="muted">Model: </span><span className="jp jp-lg">{sentence.japanese}</span></div>
+          {answer.trim() ? <div><span className="muted">You wrote: </span><span className="jp">{answer.trim()}</span></div> : null}
+          {phase === 'rating' ? (
+            <div className="stack" style={{ gap: '0.3rem' }}>
+              <div className="muted">How was that? Your choice; the checker doesn&rsquo;t decide.</div>
+              <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                {(Object.keys(SELF_RATING_LABELS) as SelfRating[]).map((rating) => (
+                  <button key={rating} type="button" className="primary" onClick={() => record(rating)}>{SELF_RATING_LABELS[rating]}</button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div role="status">Recorded. Your review schedule is unchanged.</div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

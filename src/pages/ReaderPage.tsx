@@ -135,6 +135,10 @@ export function ReaderPage() {
     () => new Set(),
   );
   const [walkthroughId, setWalkthroughId] = useState<string>();
+  const walkthroughProductionPrep = useLiveQuery(
+    async () => (walkthroughId ? (await getDb().sentenceExtras.get(walkthroughId))?.productionPrep : undefined),
+    [walkthroughId],
+  );
   /** Why a tool that was just tapped could not open on a sentence (shown under it, so a tap never does nothing silently). */
   const [toolNotice, setToolNotice] = useState<{ sentenceId: string; text: string; missingAudio?: boolean } | undefined>();
   /** Visits whose check was answered (Got it / Needed help). */
@@ -1692,6 +1696,8 @@ export function ReaderPage() {
                       canTapWord={(expression) => (data.wordsBySentence.get(row.sentence.id) ?? []).some((item) => item.expression === expression)}
                       constructionDrafts={data.constructionDrafts}
                       contextWalkthrough={data.contextWalkthroughs[row.sentence.id]}
+                      productionPrep={walkthroughProductionPrep}
+                      productionGrammar={(data.patternsBySentence.get(row.sentence.id) ?? []).map((item) => ({ name: item.name, template: item.structuralTemplate || undefined }))}
                       importTarget={row.membership.chapterId ? { bookId, chapterId: row.membership.chapterId } : undefined}
                       events={lessonEvents ?? []}
                       englishUnderChunks={searchParams.get('skipCheck') === '1'}

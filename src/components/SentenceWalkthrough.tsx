@@ -21,6 +21,7 @@ import { buildClauseMap } from '../lib/clauseMap';
 import { ClauseMapView, ContextStepCard, HighlightedSentence, ParticipantList, WalkthroughCheckView, WordByWordList, WalkthroughContentImport, type RoleHelp } from './ContextWalkthroughView';
 
 
+import { SentenceProductionCard } from './SentenceProductionCard';
 import { SentenceExpressionCard, meaningUnits } from './SentenceExpressionCard';
 import { NativeAudioButton } from './NativeAudioButton';
 import { ReloadSentenceAudioButton } from './ReloadSentenceAudioButton';
@@ -131,6 +132,8 @@ export function SentenceWalkthrough({
   onPatternTap,
   constructionDrafts,
   contextWalkthrough,
+  productionPrep,
+  productionGrammar,
   importTarget,
   events = [],
   onEvent,
@@ -160,6 +163,9 @@ export function SentenceWalkthrough({
   constructionDrafts?: Record<string, ConstructionLayer[]>;
   /** AI-drafted contextual walkthrough for this sentence; the main content when it still matches the text. */
   contextWalkthrough?: ContextWalkthrough;
+  /** Saved English prompt and hints for writing this sentence from memory; enables "Write it in Japanese". */
+  productionPrep?: import('../lib/productionPrep').ProductionPrep;
+  productionGrammar?: import('../lib/productionAttempt').GrammarHintPattern[];
   /** Where to save a contextual walkthrough for this sentence (enables the "add one" panel on older sentences). */
   importTarget?: { bookId: string; chapterId: string };
   /** Earlier lesson events for this book, to show what has been practised/compared. */
@@ -218,6 +224,7 @@ export function SentenceWalkthrough({
   const [gist, setGist] = useState<'closed' | 'asking' | 'revealed' | 'recorded'>('closed');
   const [gistAnswer, setGistAnswer] = useState('');
   const [expressing, setExpressing] = useState(false);
+  const [producing, setProducing] = useState(false);
   const [preset, setPresetState] = useState<SupportPreset>(readPreset);
   const [askedFor, setAskedFor] = useState<{ role: Set<number>; gloss: Set<number>; why: Set<number> }>({ role: new Set(), gloss: new Set(), why: new Set() });
   const setPreset = (value: SupportPreset) => {
@@ -280,6 +287,21 @@ export function SentenceWalkthrough({
       stickyEnglish,
       glossUnderChunks,
     })));
+
+  if (producing && productionPrep) {
+    return (
+      <SentenceProductionCard
+        sentence={sentence}
+        prep={productionPrep}
+        grammar={productionGrammar ?? []}
+        targetGrammar={productionGrammar?.[0]?.name}
+        visitId={visitId}
+        quietMode={quietMode}
+        onEvent={emit}
+        onClose={() => setProducing(false)}
+      />
+    );
+  }
 
   if (expressing) {
     return (
@@ -432,6 +454,7 @@ export function SentenceWalkthrough({
           {sentence.translation?.trim() ? (
             <button type="button" onClick={() => setExpressing(true)}>Say it in Japanese</button>
           ) : null}
+          {productionPrep ? <button type="button" onClick={() => setProducing(true)}>Write it in Japanese</button> : null}
           <button type="button" onClick={() => setStep(0)}>Walk through again</button>
         </div>
       ) : contextStep ? (
