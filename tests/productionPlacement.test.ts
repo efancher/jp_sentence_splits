@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+
+import type { SentenceLearningEvent } from '../src/domain/types';
+import type { ProductionAttemptDetail } from '../src/lib/productionAttempt';
+import {
+  neededMoreThanRung,
+  placementFromAttempts,
+  rungLadder,
+  sentencesDueForWriteCheck,
+  writeCheckReason,
+} from '../src/lib/productionPlacement';
+
+const now = new Date(2026, 11, 10, 12, 0, 0);
+const daysAgo = (n: number, hour = 9) => new Date(2026, 11, 10 - n, hour, 0, 0).toISOString();
+let counter = 0;
+
+const detail = (over: Partial<ProductionAttemptDetail> = {}): ProductionAttemptDetail => ({
+  prepVersion: 1, vocabHintsOpened: 0, grammarLevelOpened: 0, referenceShown: false, tries: 1, ...over,
+});
+const attempt = (
+  sentenceId: string, n: number, outcome: 'got_it' | 'close' | 'needed_help', production: ProductionAttemptDetail = detail(), hour = 9,
+): SentenceLearningEvent => ({
+  id: `p${counter++}`, visitId: 'v', bookId: 'b', sentenceId, action: 'production_attempt', timestamp: daysAgo(n, hour), outcome, production,
+});
+const walked = (sentenceId: string, n: number): SentenceLearningEvent => ({
+  id: `w${counter++}`, visitId: 'v', bookId: 'b', sentenceId, action: 'walkthrough_completed', timestamp: daysAgo(n),
+});
+
+describe('placementFromAttempts', () => {
+  it('starts at the top rung', () => {
+    expect(placementFromAttempts([])).toEqual({ rung: 2, easyStreak: 0, attempts: 0 });
+  });
+
+  it('drops one rung after two consecutive easy attempts, not one', () => {
+    expect(placementFromAttempts([attempt('s', 5, 'got_it')]).rung).toBe(2);
+    expect(placementFromAttempts([attempt('s', 5, 'got_it'), attempt('s', 4, 'got_it')])).toMatchObject({ rung: 1, easyStreak: 0 });
+  });
+
+  it('keeps dropping to blank, and no further', () => {
+    const six = [6, 5, 4, 3, 2, 1].map((n) => attempt('s', n, 'got_it'));
+    expect(placementFromAttempts(six.slice(0, 4)).rung).toBe(0);
+    expect(placementFromAttempts(six).rung).toBe(0);
+  });
+
+  it('a struggle restarts the streak but never raises the rung', () => {
+    const events = [attempt('s', 6, 'got_it'), attempt('s', 5, 'close'), attempt('s', 4, 'got_it')];
+    expect(placementFromAttempts(events)).toMatchObject({ rung: 2, easyStreak: 1 });
+    const dropped = [attempt('s', 6, 'got_it'), attempt('s', 5, 'got_it'), attempt('s', 4, 'needed_help')];
+    expect(placementFromAttempts(dropped).rung).toBe(1);
+  });
+
+  it('an easy attempt that opened extra hints does not count', () => {
+    const extra = detail({ grammarLevelOpened: 1 });
+    // Starting at rung 1, opening grammar is more than the rung shows.
+    const events = [attempt('s', 6, 'got_it', detail({ startRung: 1 })), attempt('s', 5, 'got_it', { ...extra, startRung: 1 })];
+    expect(placementFromAttempts(events)).toMatchObject({ rung: 1, easyStreak: 0 });
+  });
+
+  it('opening a hint the rung already showed is free', () => {
+    const shown = detail({ vocabHintsOpened: 2, grammarLevelOpened: 2 });
+    expect(placementFromAttempts([attempt('s', 3, 'got_it', shown), attempt('s', 2, 'got_it', shown)]).rung).toBe(1);
+  });
+
+  it('the learner choosing a rung resets the streak and sticks', () => {
+    const events = [attempt('s', 6, 'got_it'), attempt('s', 5, 'got_it', detail({ startRung: 0 }))];
+    expect(placementFromAttempts(events)).toMatchObject({ rung: 0, easyStreak: 1 });
+  });
+});
+
+describe('neededMoreThanRung and rungLadder', () => {
+  it('compares what was opened with what the rung showed', () => {
+    expect(neededMoreThanRung(detail({ vocabHintsOpened: 1 }), 0)).toBe(true);
+    expect(neededMoreThanRung(detail({ vocabHintsOpened: 1 }), 1)).toBe(false);
+    expect(neededMoreThanRung(detail({ grammarLevelOpened: 2 }), 1)).toBe(true);
+    expect(neededMoreThanRung(detail({ referenceShown: true }), 2)).toBe(true);
+  });
+
+  it('opens within what the sentence can show', () => {
+    expect(rungLadder(2, { vocabTotal: 3, grammarMax: 2 })).toEqual({ vocabRevealed: 3, grammarLevel: 2, referenceShown: false });
+    expect(rungLadder(1, { vocabTotal: 3, grammarMax: 2 })).toEqual({ vocabRevealed: 3, grammarLevel: 0, referenceShown: false });
+    expect(rungLadder(0, { vocabTotal: 3, grammarMax: 2 })).toEqual({ vocabRevealed: 0, grammarLevel: 0, referenceShown: false });
+    expect(rungLadder(2, { vocabTotal: 0, grammarMax: 0 })).toEqual({ vocabRevealed: 0, grammarLevel: 0, referenceShown: false });
+  });
+});
+
+describe('sentencesDueForWriteCheck', () => {
+  const ids = (...list: string[]) => new Set(list);
+
+  it('waits a day after the walkthrough, then asks', () => {
+    expect(sentencesDueForWriteCheck([walked('s', 0)], ids('s'), now)).toEqual([]);
+    expect(sentencesDueForWriteCheck([walked('s', 1)], ids('s'), now)[0]).toMatchObject({ sentenceId: 's', neverAttempted: true, rung: 2 });
+  });
+
+  it('ignores sentences without a walkthrough or outside the candidate set', () => {
+    expect(sentencesDueForWriteCheck([attempt('s', 5, 'got_it')], ids('s'), now)).toEqual([]);
+    expect(sentencesDueForWriteCheck([walked('s', 5)], ids('other'), now)).toEqual([]);
+  });
+
+  it('stretches the gap with each good day and resets on needed help', () => {
+    const base = [walked('s', 30), attempt('s', 12, 'got_it'), attempt('s', 8, 'close')];
+    // Two good days → 4-day gap; last contact 8d ago → 4d overdue.
+    expect(sentencesDueForWriteCheck(base, ids('s'), now)[0]).toMatchObject({ overdueDays: 4, neededHelpLast: false });
+    expect(sentencesDueForWriteCheck([...base, attempt('s', 3, 'got_it')], ids('s'), now)).toEqual([]);
+    const reset = [...base, attempt('s', 2, 'needed_help')];
+    expect(sentencesDueForWriteCheck(reset, ids('s'), now)[0]).toMatchObject({ neededHelpLast: true, daysSinceContact: 2 });
+  });
+
+  it('counts same-day repeats once', () => {
+    const events = [walked('s', 30), attempt('s', 12, 'got_it', detail(), 9), attempt('s', 12, 'got_it', detail(), 15)];
+    // One good day → 2-day gap; 12 days since contact → 10 overdue.
+    expect(sentencesDueForWriteCheck(events, ids('s'), now)[0]).toMatchObject({ overdueDays: 10 });
+  });
+
+  it('orders needed-help first, then most overdue', () => {
+    const events = [
+      walked('a', 20), walked('b', 3), walked('c', 9), attempt('c', 2, 'needed_help'),
+    ];
+    expect(sentencesDueForWriteCheck(events, ids('a', 'b', 'c'), now).map((d) => d.sentenceId)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('reports the rung from the attempt history', () => {
+    const events = [walked('s', 30), attempt('s', 20, 'got_it'), attempt('s', 19, 'got_it')];
+    expect(sentencesDueForWriteCheck(events, ids('s'), now)[0]).toMatchObject({ rung: 1 });
+  });
+
+  it('explains why a sentence is due', () => {
+    const [fresh] = sentencesDueForWriteCheck([walked('s', 2)], ids('s'), now);
+    expect(writeCheckReason(fresh!)).toMatch(/Walked through 2d ago/);
+    const [helped] = sentencesDueForWriteCheck([walked('s', 9), attempt('s', 3, 'needed_help')], ids('s'), now);
+    expect(writeCheckReason(helped!)).toMatch(/needed help/i);
+  });
+});

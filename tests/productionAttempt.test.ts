@@ -76,6 +76,8 @@ describe('runProductionJudge', () => {
 describe('production_attempt event', () => {
   it('round-trips the detail through the sync mapper and omits the column when absent', async () => {
     await resetDbForTests();
+    expect(buildAttemptDetail({ prepVersion: 1, ladder: EMPTY_LADDER, tries: 1, startRung: 1 }).startRung).toBe(1);
+    expect(buildAttemptDetail({ prepVersion: 1, ladder: EMPTY_LADDER, tries: 1 })).not.toHaveProperty('startRung');
     const detail = buildAttemptDetail({ prepVersion: 1, ladder: { vocabRevealed: 1, grammarLevel: 0, referenceShown: false }, tries: 2 });
     const event = await logSentenceLearningEvent({
       visitId: 'v', action: 'production_attempt', bookId: 'b', sentenceId: 's', learnerAnswer: '行く', outcome: 'close', assessmentSource: 'self', production: detail,

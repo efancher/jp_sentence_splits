@@ -87,6 +87,8 @@ export interface ProductionAttemptDetail {
   referenceShown: boolean;
   /** Judged submissions in this attempt (a retry after feedback counts). */
   tries: number;
+  /** Rung (0 blank, 1 words shown, 2 words and grammar shown) the card started at; see productionPlacement.ts. */
+  startRung?: 0 | 1 | 2;
 }
 
 export function buildAttemptDetail(input: {
@@ -95,6 +97,7 @@ export function buildAttemptDetail(input: {
   tries: number;
   judged?: { reply: StageBReply; telemetry: JudgeTelemetry; backend: string | null };
   disagreed?: boolean;
+  startRung?: 0 | 1 | 2;
 }): ProductionAttemptDetail {
   const { ladder, judged } = input;
   return {
@@ -117,5 +120,6 @@ export function buildAttemptDetail(input: {
     grammarLevelOpened: ladder.grammarLevel,
     referenceShown: ladder.referenceShown,
     tries: input.tries,
+    ...(input.startRung !== undefined ? { startRung: input.startRung } : {}),
   };
 }

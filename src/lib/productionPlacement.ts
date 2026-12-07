@@ -1,0 +1,160 @@
+/**
+ * Placement for the "Write it in Japanese" check: how much scaffolding a
+ * sentence starts with (its rung) and when it comes back. Derived entirely from
+ * the sentence's `production_attempt` events; nothing is stored here and no
+ * Review/FSRS is touched.
+ *
+ * Rungs (what is already open when the card starts):
+ *   2  word hints and the grammar structure shown
+ *   1  word hints shown
+ *   0  blank (all hints still closed)
+ *
+ * A sentence starts at the top rung. After two consecutive easy attempts that
+ * needed nothing beyond the starting rung, the next start drops one rung.
+ * Struggling, extra hints or the model only restart that count: the rung never
+ * goes back up on its own ("hints are never punished"). The learner can pick a
+ * different starting rung in the card; the attempt records the rung it started
+ * at, so the choice carries to the next attempt.
+ */
+import type { SentenceLearningEvent } from '../domain/types';
+import { EMPTY_LADDER, type HintLadder, type LadderLimits, type ProductionAttemptDetail } from './productionAttempt';
+
+export type Rung = 0 | 1 | 2;
+
+export const DEFAULT_START_RUNG: Rung = 2;
+export const EASY_STREAK_TO_DROP = 2;
+
+export const RUNG_LABELS: Record<Rung, string> = {
+  2: 'Words and grammar shown',
+  1: 'Words shown',
+  0: 'Blank',
+};
+
+/** The ladder a card opens with at a rung, within what this sentence can show. */
+export function rungLadder(rung: Rung, limits: LadderLimits): HintLadder {
+  if (rung === 0) return EMPTY_LADDER;
+  return {
+    vocabRevealed: limits.vocabTotal,
+    grammarLevel: rung === 2 ? limits.grammarMax : 0,
+    referenceShown: false,
+  };
+}
+
+/** True when the attempt opened anything the starting rung had not already shown. */
+export function neededMoreThanRung(detail: Pick<ProductionAttemptDetail, 'vocabHintsOpened' | 'grammarLevelOpened' | 'referenceShown'>, rung: Rung): boolean {
+  if (detail.referenceShown) return true;
+  if (rung < 1 && detail.vocabHintsOpened > 0) return true;
+  if (rung < 2 && detail.grammarLevelOpened > 0) return true;
+  return false;
+}
+
+export interface ProductionPlacement {
+  /** The rung the next attempt starts at. */
+  rung: Rung;
+  /** Consecutive easy attempts at the current rung that needed nothing more. */
+  easyStreak: number;
+  attempts: number;
+}
+
+type AttemptEvent = Pick<SentenceLearningEvent, 'timestamp' | 'outcome' | 'production'>;
+
+export function placementFromAttempts(attempts: readonly AttemptEvent[]): ProductionPlacement {
+  const sorted = [...attempts].filter((event) => event.production).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  let rung: Rung = DEFAULT_START_RUNG;
+  let streak = 0;
+  for (const event of sorted) {
+    const detail = event.production!;
+    const started = detail.startRung ?? rung;
+    if (started !== rung) streak = 0; // the learner moved the rung themselves
+    rung = started;
+    if (event.outcome === 'got_it' && !neededMoreThanRung(detail, rung)) {
+      streak += 1;
+      if (streak >= EASY_STREAK_TO_DROP) {
+        rung = Math.max(0, rung - 1) as Rung;
+        streak = 0;
+      }
+    } else {
+      streak = 0;
+    }
+  }
+  return { rung, easyStreak: streak, attempts: sorted.length };
+}
+
+/** Days to wait after the latest contact, by consecutive attempts on separate days that did not need help. */
+export const WRITE_CHECK_GAP_DAYS = [1, 2, 4, 8, 16, 32];
+
+export interface WriteCheckDue {
+  sentenceId: string;
+  overdueDays: number;
+  daysSinceContact: number;
+  neededHelpLast: boolean;
+  neverAttempted: boolean;
+  rung: Rung;
+}
+
+function dayKey(iso: string): string {
+  const date = new Date(iso);
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+function daysBetween(fromIso: string, now: Date): number {
+  const from = new Date(fromIso);
+  return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) / 86_400_000);
+}
+
+/**
+ * Sentences whose next Write check has come due, most urgent first. `candidateIds` are sentences already known to
+ * be introduced and to have production prep; this only does the timing. A sentence needs its walkthrough on record,
+ * and one walked through today is never due. The first check is due the day after the walkthrough.
+ */
+export function sentencesDueForWriteCheck(
+  events: readonly SentenceLearningEvent[],
+  candidateIds: ReadonlySet<string>,
+  now: Date = new Date(),
+): WriteCheckDue[] {
+  const bySentence = new Map<string, SentenceLearningEvent[]>();
+  for (const event of events) {
+    if (!candidateIds.has(event.sentenceId)) continue;
+    if (event.action !== 'walkthrough_completed' && event.action !== 'production_attempt') continue;
+    const list = bySentence.get(event.sentenceId) ?? [];
+    list.push(event);
+    bySentence.set(event.sentenceId, list);
+  }
+  const due: WriteCheckDue[] = [];
+  for (const [sentenceId, list] of bySentence) {
+    if (!list.some((event) => event.action === 'walkthrough_completed')) continue;
+    const sorted = [...list].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    const attempts = sorted.filter((event) => event.action === 'production_attempt');
+    let streak = 0;
+    let streakDay: string | undefined;
+    for (const attempt of attempts) {
+      if (attempt.outcome === 'needed_help') {
+        streak = 0;
+        streakDay = undefined;
+      } else if (dayKey(attempt.timestamp) !== streakDay) {
+        streak += 1;
+        streakDay = dayKey(attempt.timestamp);
+      }
+    }
+    const daysSinceContact = daysBetween(sorted[sorted.length - 1]!.timestamp, now);
+    const gap = attempts.length === 0 ? 1 : WRITE_CHECK_GAP_DAYS[Math.min(streak, WRITE_CHECK_GAP_DAYS.length - 1)]!;
+    if (daysSinceContact < gap) continue;
+    due.push({
+      sentenceId,
+      overdueDays: daysSinceContact - gap,
+      daysSinceContact,
+      neededHelpLast: attempts.length > 0 && attempts[attempts.length - 1]!.outcome === 'needed_help',
+      neverAttempted: attempts.length === 0,
+      rung: placementFromAttempts(attempts).rung,
+    });
+  }
+  return due.sort(
+    (a, b) => Number(b.neededHelpLast) - Number(a.neededHelpLast) || b.overdueDays - a.overdueDays || a.sentenceId.localeCompare(b.sentenceId),
+  );
+}
+
+export function writeCheckReason(due: WriteCheckDue): string {
+  if (due.neededHelpLast) return `You needed help writing this last time (${due.daysSinceContact}d ago)`;
+  if (due.neverAttempted) return `Walked through ${due.daysSinceContact}d ago: can you write it in Japanese?`;
+  return `Last written ${due.daysSinceContact}d ago`;
+}
