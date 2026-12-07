@@ -1187,6 +1187,7 @@ export function sentenceLearningEventToRemote(event: SentenceLearningEvent, owne
     exposed_sentence_id: event.exposedSentenceId ?? null,
     quiet_mode: event.quietMode ?? null,
     inventory_revision: event.inventoryRevision ?? null,
+    ...(event.production ? { production: event.production } : {}),
     created_at: event.timestamp,
     updated_at: event.timestamp,
     deleted_at: null,
@@ -1228,6 +1229,7 @@ export function remoteToSentenceLearningEvent(row: Record<string, unknown>): Sen
     exposedSentenceId: optional<string>(row.exposed_sentence_id),
     quietMode: optional<boolean>(row.quiet_mode),
     inventoryRevision: optional<string>(row.inventory_revision),
+    production: optional<SentenceLearningEvent['production']>(row.production),
   };
 }
 

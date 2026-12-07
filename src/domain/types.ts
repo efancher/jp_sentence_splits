@@ -1836,7 +1836,13 @@ export type SentenceLearningAction =
    * walkthrough). Walkthroughs logged before it stop counting as walked (`withoutResetWalkthroughs`);
    * the history stays, since events are append-only. No outcome, never a review.
    */
-  | 'walkthrough_reset';
+  | 'walkthrough_reset'
+  /**
+   * The learner wrote Japanese for an English prompt (production check). `learnerAnswer` is what they wrote,
+   * `production` the judge verdict/telemetry and the hints they opened, `outcome` their own rating
+   * (Easy = got_it, Struggled = close, Needed help = needed_help). The verdict is feedback only: no review, no FSRS.
+   */
+  | 'production_attempt';
 
 /**
  * Append-only lesson evidence from inside a passage (sentence-first plan, Phase 2).
@@ -1887,6 +1893,8 @@ export interface SentenceLearningEvent {
   quietMode?: boolean;
   /** Episode sentence fingerprint the focus was chosen against, when known. */
   inventoryRevision?: string;
+  /** production_attempt only: judge result and hint use (see ProductionAttemptDetail). */
+  production?: import('../lib/productionAttempt').ProductionAttemptDetail;
 }
 
 export type GlossSkill = 'predicate' | 'particle' | 'attachment';

@@ -904,12 +904,12 @@ const assistStatusSchema = z.object({
  */
 export async function runAssist(
   prompt: string,
-  options: { isCancelled?: () => boolean } = {},
+  options: { isCancelled?: () => boolean; backend?: AssistBackend; label?: string } = {},
 ): Promise<{ reply: string; backend: string | null }> {
   const created = await miningFetch(`${API_BASE}/assist`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
+    body: JSON.stringify({ prompt, ...(options.backend ? { backend: options.backend } : {}), ...(options.label ? { label: options.label } : {}) }),
   });
   if (!created.ok) {
     throw new Error(`Failed to start assistant: ${await readErrorDetail(created)}`);
