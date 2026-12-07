@@ -1473,8 +1473,16 @@ precedent).
   logs a `production_attempt` sentence learning event (`production` jsonb:
   judge verdict + telemetry + backend, hints opened, tries, "I disagree"); no
   Review/FSRS. Migration `20261207010000` (not applied to production).
-  Open: UniDic-diff offline fallback (folded by sound for romaji), a Playwright
-  spec, a manual phone check, a real-box run of the card.
+  Playwright spec `e2e/production-check.spec.ts` (mocked box; phone and desktop
+  widths, Chromium + WebKit, plus box-offline) passed 2026-12-07.
+  Open: UniDic-diff offline fallback (folded by sound for romaji), a real-box
+  run of the card. **Manual test plan (phone):** open a sentence with prep in
+  the reader, Walk through to the end, tap "Write it in Japanese". Check: hints
+  open one at a time and the grammar track is separate; typing Japanese with the
+  phone IME works; "Check my Japanese" returns a verdict in under ~30s on the
+  real box; stop the box and confirm the "checker isn't available" message and
+  that "Show the model" and rating still work; rate it and confirm a Review is
+  not created (Progress/Review counts unchanged).
 - **Placement (step 4):** two consecutive easy unassisted successes before the
   starting rung drops; hints are never punished; learner can set the rung.
 - **Grammar families (step 5):** vary one dimension at a time; interleave
