@@ -95,10 +95,16 @@ The worker filters by the row's own `user_id`.
   replies mark the row `failed` locally and are shown, never half-applied. Prep
   only fills sentences still missing it (same rule as `saveBookAssistExtras`), so
   a stale or duplicate reply cannot overwrite newer data.
-- **Judge note.** A deferred judgement attaches to the earlier attempt as a
-  follow-up note; it must not alter placement or Write-check timing (attempts
-  already carry `production.variation`-style tags for things placement ignores).
-  Exact storage is an open question below.
+- **Judge note (decided 2026-12-07).** A deferred judgement is a new append-only
+  `production_judgement` sentence learning event carrying `attemptEventId` and a
+  `judge` object shaped like `ProductionAttemptDetail['judge']`. The attempt event is
+  never edited (synced rows are immutable, and an edit from another device would race
+  with sync). Placement, Write-check timing and the orchestrator all select
+  `production_attempt` by action (`productionPlacement.ts`, `learningOrchestrator.ts`),
+  so the new action cannot move them. It needs a migration extending the
+  `sentence_learning_events` action check (as `20261207010000` did) plus a member of
+  the TypeScript action union, so `npm run test:pg` applies. The typed answer is not
+  stored on attempts today and stays only in the queue payload, deleted once applied.
 - **Status.** The book assistant panel and Write card show "N queued · M ready to
   apply · K failed". Everything works with the queue absent or Supabase
   unreachable (the app stays usable without Supabase).
@@ -136,18 +142,18 @@ content, so judge rows expire (suggest 14 days) and are removed once applied.
 - Manual: queue from a device off the tailnet, then confirm the box fills it in
   and the work PC shows the prep.
 
+## Decisions
+
+1. **Late judgement storage:** a new `production_judgement` event (see Judge note).
+2. **Where replies are applied:** in the client, through the existing validators,
+   not by the box. One validation path; the cost is that prep appears only after
+   some device opens the app.
+
 ## Open questions
 
-1. Where does a late judgement live? Options: a new `production_judgement` event
-   referencing the attempt id, or a field on the attempt event. Needs a look at
-   `productionAttempt.ts` and the event table's append-only constraints before
-   choosing; phase 1 (prep) does not depend on it.
-2. Should the worker apply replies server-side to `sentence_extras` itself? This
-   spec says no (client validates and applies) to keep one validation path. The
-   cost is that prep only appears after some device opens the app.
-3. Timer cadence versus battery/rate use of the assistant backend; once a minute
+1. Timer cadence versus battery/rate use of the assistant backend; once a minute
    with a "nothing pending" fast exit is the starting suggestion.
-4. Out-of-credits behaviour: does the worker share the interactive path's
+2. Out-of-credits behaviour: does the worker share the interactive path's
    backend selection (`AssistBackend`) or have its own default?
 
 ## Alternatives considered
