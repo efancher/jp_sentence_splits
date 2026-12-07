@@ -18,6 +18,8 @@ const test = base.extend({
 });
 
 test('native preparation works before recording and stops when closed', async ({ page }) => {
+  // Plays real audio through several stages (~11s alone); parallel WebKit workers on CI can triple that.
+  test.setTimeout(90_000);
   await page.goto('/#/settings');
   await expect(page.getByRole('button', { name: 'Export all data' })).toBeVisible();
   await page.evaluate(async ({ alignmentVersion, pitchVersion }) => {
