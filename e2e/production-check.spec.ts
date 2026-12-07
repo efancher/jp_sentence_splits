@@ -61,8 +61,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
     await openCard(page);
     const card = page.getByRole('region', { name: 'Write it in Japanese' });
     await expect(card).toContainText('I read a book.');
-    await expect(card.getByLabel('Word hints')).toHaveCount(0);
-    await card.getByRole('button', { name: /next word/i }).click();
+    // A sentence with no attempts yet starts at the top rung: words and grammar already shown.
+    await expect(card.getByLabel('Starting support')).toHaveValue('2');
     await expect(card.getByLabel('Word hints')).toContainText('book');
     await card.getByLabel('Your Japanese').fill('本を読みます。');
     await card.getByRole('button', { name: 'Check my Japanese' }).click();
@@ -82,13 +82,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
         const request = db.transaction(store).objectStore(store).getAll();
         request.onsuccess = () => resolve(request.result as T[]);
       });
-      const events = await all<{ action: string; outcome?: string; production?: { vocabHintsOpened: number } }>('sentenceLearningEvents');
+      const events = await all<{ action: string; outcome?: string; production?: { vocabHintsOpened: number; startRung?: number } }>('sentenceLearningEvents');
       const reviews = await all<unknown>('reviews');
       db.close();
       return { attempts: events.filter((event) => event.action === 'production_attempt'), reviews: reviews.length };
     });
     expect(saved.attempts).toHaveLength(1);
-    expect(saved.attempts[0]).toMatchObject({ outcome: 'got_it', production: { vocabHintsOpened: 1 } });
+    expect(saved.attempts[0]).toMatchObject({ outcome: 'got_it', production: { vocabHintsOpened: 2, startRung: 2 } });
     expect(saved.reviews).toBe(0);
   });
 }
@@ -107,4 +107,15 @@ test('write-it-in-Japanese still works with the box offline', async ({ page }) =
   await card.getByRole('button', { name: /rate it/i }).click();
   await card.getByRole('button', { name: 'Needed help' }).click();
   await expect(card).toContainText('Recorded');
+});
+
+test('a planner Write check link opens straight to the card', async ({ page }) => {
+  await seed(page);
+  await page.goto('/#/books/book/write/s-0');
+  const card = page.getByRole('region', { name: 'Write it in Japanese' });
+  await expect(card).toContainText('I read a book.');
+  await expect(card.getByLabel('Starting support')).toHaveValue('2');
+  // Hints already open stay open when the learner lowers the rung.
+  await card.getByLabel('Starting support').selectOption('0');
+  await expect(card.getByLabel('Word hints')).toContainText('book');
 });

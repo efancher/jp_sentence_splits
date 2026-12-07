@@ -4,7 +4,6 @@ import { createId } from '../lib/ids';
 import { runAssist } from '../lib/miningApi';
 import type { AssistBackend } from '../lib/assistRun';
 import {
-  EMPTY_LADDER,
   SELF_RATING_LABELS,
   SELF_RATING_OUTCOME,
   buildAttemptDetail,
@@ -17,6 +16,7 @@ import {
 } from '../lib/productionAttempt';
 import { runProductionJudge, type JudgeAsk } from '../lib/productionJudgeRun';
 import type { CombinedJudgement, JudgeVerdict } from '../lib/productionJudge';
+import { RUNG_LABELS, rungLadder, type Rung } from '../lib/productionPlacement';
 import type { ProductionPrep } from '../lib/productionPrep';
 
 import type { LessonEventInput } from './TargetLessonCard';
@@ -48,6 +48,7 @@ export function SentenceProductionCard({
   targetGrammar,
   visitId,
   quietMode,
+  startRung = 0,
   judge,
   onEvent,
   onClose,
@@ -58,13 +59,14 @@ export function SentenceProductionCard({
   targetGrammar?: string;
   visitId: string;
   quietMode: boolean;
+  /** What is already open when the card starts (see productionPlacement.ts); 0 is blank. */
+  startRung?: Rung;
   /** Injected for tests; defaults to the box assistant with the learner's chosen backend. */
   judge?: JudgeAsk;
   onEvent: (event: LessonEventInput) => void;
   onClose: () => void;
 }) {
   const [answer, setAnswer] = useState('');
-  const [ladder, setLadder] = useState<HintLadder>(EMPTY_LADDER);
   const [phase, setPhase] = useState<Phase>('writing');
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -76,6 +78,8 @@ export function SentenceProductionCard({
     () => ({ vocabTotal: prep.hints.length, grammarMax: (grammar.length === 0 ? 0 : grammar.some((p) => p.template) ? 2 : 1) as 0 | 1 | 2 }),
     [prep.hints.length, grammar],
   );
+  const [rung, setRung] = useState<Rung>(startRung);
+  const [ladder, setLadder] = useState<HintLadder>(() => rungLadder(startRung, limits));
   const backend = useMemo(() => storedAssistBackend(), []);
   const ctx = prep.context;
   const contextText = [ctx.speaker && ctx.listener ? `${ctx.speaker} → ${ctx.listener}` : ctx.speaker, ctx.register, ctx.setting].filter(Boolean).join(' · ');
@@ -114,6 +118,7 @@ export function SentenceProductionCard({
       tries: Math.max(tries, 1),
       judged: judged ? { reply: judged.judgement.reply, telemetry: judged.judgement.telemetry, backend: judged.backend } : undefined,
       disagreed,
+      startRung: rung,
     });
     onEvent({
       id: createId('sl_event'),
@@ -127,6 +132,19 @@ export function SentenceProductionCard({
       production: detail,
     });
     setPhase('recorded');
+  }
+
+  /** Picking a rung opens what it shows; a hint already seen stays open (it cannot be unseen). */
+  function chooseRung(next: Rung) {
+    setRung(next);
+    setLadder((l) => {
+      const target = rungLadder(next, limits);
+      return {
+        vocabRevealed: Math.max(l.vocabRevealed, target.vocabRevealed),
+        grammarLevel: Math.max(l.grammarLevel, target.grammarLevel) as 0 | 1 | 2,
+        referenceShown: l.referenceShown,
+      };
+    });
   }
 
   const grammarLines = grammarHintLines(grammar, ladder.grammarLevel);
@@ -146,6 +164,12 @@ export function SentenceProductionCard({
 
       {phase === 'writing' ? (
         <>
+          <label className="row muted" style={{ gap: '0.4rem', alignItems: 'center' }}>
+            Start with
+            <select aria-label="Starting support" value={rung} onChange={(event) => chooseRung(Number(event.target.value) as Rung)}>
+              {([2, 1, 0] as Rung[]).map((value) => <option key={value} value={value}>{RUNG_LABELS[value]}</option>)}
+            </select>
+          </label>
           <textarea rows={2} lang="ja" aria-label="Your Japanese" value={answer} onChange={(event) => setAnswer(event.target.value)} />
           <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
             <button type="button" className="primary" disabled={busy || !answer.trim()} onClick={() => void check()}>

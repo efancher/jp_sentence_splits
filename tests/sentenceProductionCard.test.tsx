@@ -19,7 +19,7 @@ const stageB = JSON.stringify({
   target_grammar_assessment: 'not_applicable', positive_feedback: [], issues: [], minimal_correction: null, correction_explanation: null, confidence: 0.8,
 });
 
-function setup(judge: (prompt: string, label: string) => Promise<string>) {
+function setup(judge: (prompt: string, label: string) => Promise<string>, startRung?: 0 | 1 | 2) {
   const onEvent = vi.fn();
   render(
     <SentenceProductionCard
@@ -29,6 +29,7 @@ function setup(judge: (prompt: string, label: string) => Promise<string>) {
       visitId="v"
       quietMode={false}
       judge={judge}
+      startRung={startRung}
       onEvent={onEvent}
       onClose={() => undefined}
     />,
@@ -72,5 +73,35 @@ describe('SentenceProductionCard', () => {
     expect(event.outcome).toBe('needed_help');
     expect(event.production.judge).toBeUndefined();
     expect(event.production.referenceShown).toBe(true);
+  });
+
+  it('opens at the placement rung and records it', async () => {
+    const user = userEvent.setup();
+    const onEvent = setup(async (_p, label) => (label.includes('analysis') ? stageA : stageB), 2);
+    expect(screen.getByLabelText('Word hints')).toHaveTextContent('ate');
+    expect(screen.getByLabelText('Grammar hints')).toHaveTextContent('V-stem');
+    await user.type(screen.getByLabelText('Your Japanese'), '朝ご飯を食べました。');
+    await user.click(screen.getByRole('button', { name: /check my japanese/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('This works'));
+    await user.click(screen.getByRole('button', { name: /rate it/i }));
+    await user.click(screen.getByRole('button', { name: 'Easy' }));
+    expect(onEvent.mock.calls[0]![0].production).toMatchObject({ startRung: 2, vocabHintsOpened: 2, grammarLevelOpened: 2 });
+  });
+
+  it('lets the learner pick a rung: raising opens hints, lowering keeps what is open', async () => {
+    const user = userEvent.setup();
+    const onEvent = setup(async (_p, label) => (label.includes('analysis') ? stageA : stageB));
+    const select = screen.getByLabelText('Starting support');
+    await user.selectOptions(select, '1');
+    expect(screen.getByLabelText('Word hints')).toHaveTextContent('ate');
+    expect(screen.queryByLabelText('Grammar hints')).toBeNull();
+    await user.selectOptions(select, '0');
+    expect(screen.getByLabelText('Word hints')).toHaveTextContent('ate');
+    await user.type(screen.getByLabelText('Your Japanese'), '食べた');
+    await user.click(screen.getByRole('button', { name: /check my japanese/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /rate it/i }));
+    await user.click(screen.getByRole('button', { name: 'Struggled' }));
+    expect(onEvent.mock.calls[0]![0].production.startRung).toBe(0);
   });
 });

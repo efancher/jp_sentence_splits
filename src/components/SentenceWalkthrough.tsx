@@ -21,6 +21,7 @@ import { buildClauseMap } from '../lib/clauseMap';
 import { ClauseMapView, ContextStepCard, HighlightedSentence, ParticipantList, WalkthroughCheckView, WordByWordList, WalkthroughContentImport, type RoleHelp } from './ContextWalkthroughView';
 
 
+import { placementFromAttempts } from '../lib/productionPlacement';
 import { SentenceProductionCard } from './SentenceProductionCard';
 import { SentenceExpressionCard, meaningUnits } from './SentenceExpressionCard';
 import { NativeAudioButton } from './NativeAudioButton';
@@ -134,6 +135,7 @@ export function SentenceWalkthrough({
   contextWalkthrough,
   productionPrep,
   productionGrammar,
+  startProducing = false,
   importTarget,
   events = [],
   onEvent,
@@ -166,6 +168,8 @@ export function SentenceWalkthrough({
   /** Saved English prompt and hints for writing this sentence from memory; enables "Write it in Japanese". */
   productionPrep?: import('../lib/productionPrep').ProductionPrep;
   productionGrammar?: import('../lib/productionAttempt').GrammarHintPattern[];
+  /** Open straight on the Write card (the planner's Write check step). */
+  startProducing?: boolean;
   /** Where to save a contextual walkthrough for this sentence (enables the "add one" panel on older sentences). */
   importTarget?: { bookId: string; chapterId: string };
   /** Earlier lesson events for this book, to show what has been practised/compared. */
@@ -224,7 +228,7 @@ export function SentenceWalkthrough({
   const [gist, setGist] = useState<'closed' | 'asking' | 'revealed' | 'recorded'>('closed');
   const [gistAnswer, setGistAnswer] = useState('');
   const [expressing, setExpressing] = useState(false);
-  const [producing, setProducing] = useState(false);
+  const [producing, setProducing] = useState(startProducing);
   const [preset, setPresetState] = useState<SupportPreset>(readPreset);
   const [askedFor, setAskedFor] = useState<{ role: Set<number>; gloss: Set<number>; why: Set<number> }>({ role: new Set(), gloss: new Set(), why: new Set() });
   const setPreset = (value: SupportPreset) => {
@@ -297,6 +301,7 @@ export function SentenceWalkthrough({
         targetGrammar={productionGrammar?.[0]?.name}
         visitId={visitId}
         quietMode={quietMode}
+        startRung={placementFromAttempts(events.filter((event) => event.sentenceId === sentence.id && event.action === 'production_attempt')).rung}
         onEvent={emit}
         onClose={() => setProducing(false)}
       />

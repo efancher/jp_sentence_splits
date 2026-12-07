@@ -93,6 +93,8 @@ export function ReaderPage() {
   const isWordCheckRoute = pathname.includes('/check/');
   const isGrammarCheckRoute = pathname.includes('/grammar-check/');
   const isReadCheckRoute = pathname.includes('/recall/');
+  // /write/:sentenceId (planner Write check step) opens the walkthrough straight on the Write card.
+  const isWriteRoute = pathname.includes('/write/');
   const isShadowRoute = pathname.includes('/speak/');
   // /tiles/:sentenceId and /dictate/:sentenceId (planner Ear tiles / Dictation steps) open that tool on the sentence.
   const isTilesRoute = pathname.includes('/tiles/');
@@ -1697,6 +1699,7 @@ export function ReaderPage() {
                       constructionDrafts={data.constructionDrafts}
                       contextWalkthrough={data.contextWalkthroughs[row.sentence.id]}
                       productionPrep={walkthroughProductionPrep}
+                      startProducing={isWriteRoute}
                       productionGrammar={(data.patternsBySentence.get(row.sentence.id) ?? []).map((item) => ({ name: item.name, template: item.structuralTemplate || undefined }))}
                       importTarget={row.membership.chapterId ? { bookId, chapterId: row.membership.chapterId } : undefined}
                       events={lessonEvents ?? []}
