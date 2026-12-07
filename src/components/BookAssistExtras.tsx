@@ -51,7 +51,7 @@ function formatSaved(result: Awaited<ReturnType<typeof saveBookAssistExtras>>): 
     const kept = result.keptExisting[kind];
     if (!saved && !kept) return [];
     const bits = [`${saved ?? 0} saved`];
-    if (kept) bits.push(`${kept} kept (gained one while the run was going)`);
+    if (kept) bits.push(`${kept} already on the book, kept`);
     return [`${BOOK_EXTRA_LABELS[kind].label}: ${bits.join(', ')}`];
   });
   const text = parts.length > 0 ? parts.join('; ') : 'Nothing new to save.';

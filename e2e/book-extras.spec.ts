@@ -56,7 +56,9 @@ for (const changed of [false, true]) {
     await expect(panel.getByText('Finished.', { exact: false })).toBeVisible();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('bookextras.saved.book'))).toContain('walkthroughs:1-2');
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(panel.getByText(/Walkthrough explanations: 2 saved/)).toBeVisible();
+    // The finished run is saved automatically as soon as it is seen, so a later Save either reports 2 saved (it won
+    // the race) or finds both already on the book. Both leave the same stored state.
+    await expect(panel.getByText(/Walkthrough explanations: (2 saved|0 saved, 2 already on the book, kept)/)).toBeVisible();
     expect(deleted).toBe(false);
     await page.reload();
     await panel.locator('summary').click();
