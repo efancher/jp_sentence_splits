@@ -85,6 +85,31 @@ describe('Write checks in the plan', () => {
     expect(saved!.steps.filter((s) => s.writeCheck)).toHaveLength(1);
   });
 
+  it('interleaves grammar families and avoids the one written last', async () => {
+    const book = await createBook({ title: 'Families' });
+    const sentences = [makeSentence('雨です。'), makeSentence('雪です。'), makeSentence('風です。')];
+    await getDb().sentences.bulkPut(sentences);
+    await addSentencesToBook(book.id, sentences.map((s) => s.id));
+    const [a1, a2, b1] = sentences as [Sentence, Sentence, Sentence];
+    for (const [i, s] of sentences.entries()) {
+      await walk(s, book.id, 10 - i); // a1 is the most overdue, then a2, then b1
+      await prep(s, book.id);
+    }
+    const now = new Date().toISOString();
+    await getDb().grammarPatterns.bulkPut([
+      { id: 'gp-a', canonicalName: 'pattern a', family: 'A', createdAt: now, updatedAt: now },
+      { id: 'gp-b', canonicalName: 'pattern b', family: 'B', createdAt: now, updatedAt: now },
+    ] as never);
+    await getDb().sentenceGrammar.bulkPut([
+      { id: 'sg1', sentenceId: a1.id, grammarPatternId: 'gp-a', createdAt: now, updatedAt: now },
+      { id: 'sg2', sentenceId: a2.id, grammarPatternId: 'gp-a', createdAt: now, updatedAt: now },
+      { id: 'sg3', sentenceId: b1.id, grammarPatternId: 'gp-b', createdAt: now, updatedAt: now },
+    ] as never);
+    const first = (await getSessionPlannerInput(60)).writeCheckCandidates ?? [];
+    expect(first.map((c) => c.sentenceId)).toEqual([a1.id, b1.id, a2.id]);
+    expect(first.map((c) => c.family)).toEqual(['A', 'B', 'A']);
+  });
+
   it('stays out of the pool when the learner just wrote it', async () => {
     const { due, book } = await setup();
     await getDb().sentenceLearningEvents.put({

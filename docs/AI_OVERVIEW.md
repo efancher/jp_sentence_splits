@@ -303,7 +303,8 @@ placement rung from `productionPlacement.ts` (2 words + grammar shown, 1 words,
 "Starting support"). The planner drafts "Write check" review steps
 (`PlannerSessionStep.writeCheck`, `findWriteCheckCandidates` in
 `learningOrchestrator.ts`) for introduced sentences with prep; they are not
-counted as lessons.
+counted as lessons. Candidates are interleaved by grammar-pattern `family`
+(`interleaveByFamily`), avoiding the family written last.
 
 ### 0. Learning Orchestrator — `HomePage.tsx` (`/`, the index route),
 `SessionRunnerPage.tsx` (`/session/:sessionId`)

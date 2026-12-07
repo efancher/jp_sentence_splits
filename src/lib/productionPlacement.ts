@@ -158,3 +158,32 @@ export function writeCheckReason(due: WriteCheckDue): string {
   if (due.neverAttempted) return `Walked through ${due.daysSinceContact}d ago: can you write it in Japanese?`;
   return `Last written ${due.daysSinceContact}d ago`;
 }
+
+/**
+ * Orders Write check candidates so neighbouring checks come from different grammar families, which makes the
+ * learner choose the construction instead of being primed by the previous sentence. Input is most urgent first.
+ * Ones that needed help last time stay at the front in their order; the rest are picked greedily: the first
+ * whose family is unused (and is not `recentFamily`), else a fresh round starts. Items without a family never
+ * block anything. Never drops an item.
+ */
+export function interleaveByFamily<T extends { family?: string; neededHelpLast?: boolean }>(
+  items: readonly T[],
+  recentFamily?: string,
+): T[] {
+  const front = items.filter((item) => item.neededHelpLast);
+  const rest = items.filter((item) => !item.neededHelpLast);
+  const used = new Set<string>(recentFamily ? [recentFamily] : []);
+  for (const item of front) if (item.family) used.add(item.family);
+  const out: T[] = [...front];
+  while (rest.length > 0) {
+    let index = rest.findIndex((item) => !item.family || !used.has(item.family));
+    if (index < 0) {
+      used.clear();
+      index = 0;
+    }
+    const [next] = rest.splice(index, 1);
+    if (next!.family) used.add(next!.family);
+    out.push(next!);
+  }
+  return out;
+}

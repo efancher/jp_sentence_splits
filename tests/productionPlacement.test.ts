@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SentenceLearningEvent } from '../src/domain/types';
 import type { ProductionAttemptDetail } from '../src/lib/productionAttempt';
 import {
+  interleaveByFamily,
   neededMoreThanRung,
   placementFromAttempts,
   rungLadder,
@@ -80,6 +81,33 @@ describe('neededMoreThanRung and rungLadder', () => {
     expect(rungLadder(1, { vocabTotal: 3, grammarMax: 2 })).toEqual({ vocabRevealed: 3, grammarLevel: 0, referenceShown: false });
     expect(rungLadder(0, { vocabTotal: 3, grammarMax: 2 })).toEqual({ vocabRevealed: 0, grammarLevel: 0, referenceShown: false });
     expect(rungLadder(2, { vocabTotal: 0, grammarMax: 0 })).toEqual({ vocabRevealed: 0, grammarLevel: 0, referenceShown: false });
+  });
+});
+
+describe('interleaveByFamily', () => {
+  const item = (id: string, family?: string, neededHelpLast = false) => ({ id, family, neededHelpLast });
+  const order = (list: { id: string }[]) => list.map((i) => i.id).join(',');
+
+  it('alternates families while keeping urgency order within a family', () => {
+    const items = [item('a1', 'A'), item('a2', 'A'), item('b1', 'B'), item('c1', 'C')];
+    expect(order(interleaveByFamily(items))).toBe('a1,b1,c1,a2');
+  });
+
+  it('avoids the family written most recently', () => {
+    const items = [item('a1', 'A'), item('b1', 'B')];
+    expect(order(interleaveByFamily(items, 'A'))).toBe('b1,a1');
+  });
+
+  it('keeps needed-help items in front and never drops anything', () => {
+    const items = [item('a1', 'A'), item('h', 'A', true), item('a2', 'A')];
+    const out = interleaveByFamily(items);
+    expect(order(out)).toBe('h,a1,a2');
+    expect(out).toHaveLength(3);
+  });
+
+  it('items without a family never block', () => {
+    const items = [item('x'), item('y'), item('a1', 'A')];
+    expect(order(interleaveByFamily(items, 'A'))).toBe('x,y,a1');
   });
 });
 

@@ -32,7 +32,8 @@ import {
   readCheckReason,
   sentencesDueForReadCheck,
 } from '../../lib/readCheck';
-import { sentencesDueForWriteCheck, writeCheckReason } from '../../lib/productionPlacement';
+import { interleaveByFamily, sentencesDueForWriteCheck, writeCheckReason } from '../../lib/productionPlacement';
+import { NO_AUTO_LINK_FAMILY } from '../../lib/grammarLinkReply';
 import { MARKED_WORD_KEY_PREFIX, markedSurfacesIn } from '../../lib/markedWords';
 import { shadowRevisitDue, summarizeShadowPasses, type ShadowPass } from '../../lib/shadowSchedule';
 import { sentencesNeedingPhraseWork } from '../../lib/phraseShadow';
@@ -667,7 +668,19 @@ export async function findWriteCheckCandidates(
     if (!membershipBySentence.has(membership.sentenceId)) membershipBySentence.set(membership.sentenceId, membership);
   }
   const reachable = due.filter((entry) => membershipBySentence.has(entry.sentenceId));
-  const picked = reachable.slice(0, limit);
+  // Interleave grammar families so consecutive Write checks do not drill the same construction.
+  const lastWritten = events
+    .filter((event) => event.action === 'production_attempt')
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
+  const families = await grammarFamilyBySentence([
+    ...reachable.map((entry) => entry.sentenceId),
+    ...(lastWritten ? [lastWritten.sentenceId] : []),
+  ]);
+  const ordered = interleaveByFamily(
+    reachable.map((entry) => ({ ...entry, family: families.get(entry.sentenceId) })),
+    lastWritten ? families.get(lastWritten.sentenceId) : undefined,
+  );
+  const picked = ordered.slice(0, limit);
   const sentences = await db.sentences.bulkGet(picked.map((entry) => entry.sentenceId));
   return picked.map((entry, index) => ({
     bookId: membershipBySentence.get(entry.sentenceId)!.bookId,
@@ -675,7 +688,26 @@ export async function findWriteCheckCandidates(
     preview: sentences[index]?.japanese.slice(0, 24) ?? '',
     reason: writeCheckReason(entry),
     waiting: reachable.length,
+    ...(entry.family ? { family: entry.family } : {}),
   }));
+}
+
+/** Family tag of each sentence's first linked grammar pattern that has one (no-auto-link patterns are ignored). */
+async function grammarFamilyBySentence(sentenceIds: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (sentenceIds.length === 0) return out;
+  const db = getDb();
+  const links = await db.sentenceGrammar.where('sentenceId').anyOf([...sentenceIds]).toArray();
+  const patterns = await db.grammarPatterns.bulkGet([...new Set(links.map((link) => link.grammarPatternId))]);
+  const familyByPattern = new Map<string, string>();
+  for (const pattern of patterns) {
+    if (pattern?.family && pattern.family !== NO_AUTO_LINK_FAMILY) familyByPattern.set(pattern.id, pattern.family);
+  }
+  for (const link of links) {
+    const family = familyByPattern.get(link.grammarPatternId);
+    if (family && !out.has(link.sentenceId)) out.set(link.sentenceId, family);
+  }
+  return out;
 }
 
 /**

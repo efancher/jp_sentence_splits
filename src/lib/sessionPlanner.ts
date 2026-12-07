@@ -387,6 +387,8 @@ export interface WriteCheckCandidate {
   preview: string;
   reason: string;
   waiting: number;
+  /** Family tag of the sentence's first linked grammar pattern, when it has one (used only to interleave). */
+  family?: string;
 }
 
 /** A sentence due for an Ear tiles or Dictation round in the reader (see src/lib/listeningTools.ts). */

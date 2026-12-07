@@ -1504,6 +1504,14 @@ precedent).
   change "Starting support" and confirm the next opening honours it.
 - **Grammar families (step 5):** vary one dimension at a time; interleave
   families later without naming the construction.
+  - *Interleaving (built 2026-12-07):* `interleaveByFamily` reorders due Write
+    checks so neighbours come from different `GrammarPattern.family` tags and
+    avoid the family written last (needed-help items stay first; no family =
+    never blocks). Planner-only, no migration. Manual test: with two sentences
+    each linked to patterns of family A and one of B, all due, the plan's two
+    Write checks should be from different families.
+  - *Variation prompts (not built):* same pattern, one dimension changed
+    (tense, politeness, subject); needs a new book-assist extra and schema.
 
 ## Possibilities (active sentence-production bridge)
 
