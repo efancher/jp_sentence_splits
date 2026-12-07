@@ -93,6 +93,7 @@ export const NO_EXTRAS: Required<CombinedPromptOptions> = {
   comprehension: false,
   particles: false,
   grammar: false,
+  production: false,
 };
 
 export function chunkTranscript<T>(segs: T[], size = CHUNK_FRAGMENTS): T[][] {

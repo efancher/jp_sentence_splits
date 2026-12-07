@@ -61,7 +61,7 @@ export function describeTaskRange(task: Pick<ExtraTask, 'from' | 'to' | 'handles
     : `S${task.from}–S${task.to}`;
 }
 
-const KIND_ORDER: ExtraKind[] = ['structure', 'comprehension', 'particles', 'grammar', 'constructions', 'walkthroughs', 'targets'];
+const KIND_ORDER: ExtraKind[] = ['structure', 'comprehension', 'particles', 'grammar', 'production', 'constructions', 'walkthroughs', 'targets'];
 
 export function planExtraTasks(
   sentences: ExtrasSentence[],
@@ -230,6 +230,7 @@ export function validateExtraReply(task: ExtraTask, reply: string): string | nul
     case 'comprehension':
     case 'particles':
     case 'grammar':
+    case 'production':
       return new RegExp(`=+\\s*Sentence\\s+${task.to}\\s*=+`, 'i').test(text)
         ? null
         : `The reply stops before "Sentence ${task.to}" — it was probably cut off.`;
@@ -260,6 +261,7 @@ export function mergeExtraReplies(
     comprehension: text('comprehension').join('\n\n'),
     particles: text('particles').join('\n\n'),
     ...(text('grammar').length > 0 ? { grammar: text('grammar').join('\n\n') } : {}),
+    ...(text('production').length > 0 ? { production: text('production').join('\n\n') } : {}),
   };
 }
 

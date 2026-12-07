@@ -15,6 +15,7 @@ import {
   saveEpisodePackReply,
   setSentenceComprehensionCheck,
   reportChunkIssues,
+  saveSentenceExtras,
   setSentenceParticleChecks,
 } from '../db/repository';
 import { buildComprehensionCheck, parseBatchComprehensionCheckReply, parseBatchExtraSwaps, parseBatchExtraWrong, parseBatchReadings } from './comprehensionCheck';
@@ -24,6 +25,7 @@ import { remapSentenceHandles, type CombinedReplySections } from './combinedImpo
 import { planGrammarLinks } from './grammarLinkApply';
 import { parseBookGrammarReply } from './grammarLinkReply';
 import { parseBookParticleReply } from './particleChecks';
+import { PRODUCTION_PREP_VERSION, parseProductionReply } from './productionPrep';
 
 export interface QuickImportExtrasResult {
   targets: number;
@@ -35,6 +37,8 @@ export interface QuickImportExtrasResult {
   particles: number;
   /** Sentence-to-pattern links saved by the book page's grammar extra. */
   grammarLinks: number;
+  /** Sentences given production-practice prep by the book page's production extra. */
+  production: number;
   problems: string[];
   /** Entries the parsers skipped, one per sentence, so callers can group them by reason. */
   rejections: Rejection[];
@@ -63,7 +67,7 @@ export function describeRejections(rejections: readonly Rejection[]): string {
 }
 
 export function hasQuickImportExtras(sections: CombinedReplySections): boolean {
-  return Boolean(sections.pack || sections.structure || sections.comprehension || sections.particles || sections.grammar);
+  return Boolean(sections.pack || sections.structure || sections.comprehension || sections.particles || sections.grammar || sections.production);
 }
 
 /** `sentenceIdByNumber[n - 1]` is the committed sentence id for the assistant's S<n>, or undefined if that row was removed. */
@@ -83,6 +87,7 @@ export async function applyQuickImportExtras(
     readingsFixed: 0,
     particles: 0,
     grammarLinks: 0,
+    production: 0,
     problems: [],
     rejections: [],
   };
@@ -131,6 +136,10 @@ export async function applyQuickImportExtras(
 
   if (sections.grammar) {
     result.grammarLinks = await applyGrammarLinks(sections.grammar, sentenceIdByNumber, result.problems);
+  }
+
+  if (sections.production) {
+    result.production = await applyProductionPrep(bookId, sections.production, sentenceIdByNumber, result.problems);
   }
 
   if (sections.pack || sections.structure) {
@@ -190,6 +199,42 @@ export function takeImportExtrasNotice(bookId: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Saves the assistant's production prep (English prompt, situation, hints) onto each sentence's extras row. */
+async function applyProductionPrep(
+  bookId: string,
+  reply: string,
+  sentenceIdByNumber: ReadonlyArray<string | undefined>,
+  problems: string[],
+): Promise<number> {
+  const db = getDb();
+  const ids = sentenceIdByNumber.filter((id): id is string => Boolean(id));
+  const [rows, memberships] = await Promise.all([
+    db.sentences.bulkGet(ids),
+    db.bookSentences.where('bookId').equals(bookId).toArray(),
+  ]);
+  const japaneseById = new Map(rows.flatMap((row) => (row ? [[row.id, row.japanese] as const] : [])));
+  const chapterById = new Map(memberships.flatMap((m) => (m.chapterId ? [[m.sentenceId, m.chapterId] as const] : [])));
+  const parsed = parseProductionReply(reply, sentenceIdByNumber.map((id) => ({ japanese: (id && japaneseById.get(id)) || '' })));
+  const byChapter = new Map<string, (readonly [string, { productionPrep: NonNullable<(typeof parsed)[number]> }])[]>();
+  for (const [index, prep] of parsed.entries()) {
+    const sentenceId = sentenceIdByNumber[index];
+    if (!prep || !sentenceId) continue;
+    const chapterId = chapterById.get(sentenceId);
+    if (!chapterId) continue;
+    byChapter.set(chapterId, [...(byChapter.get(chapterId) ?? []), [sentenceId, { productionPrep: { ...prep, version: PRODUCTION_PREP_VERSION } }] as const]);
+  }
+  let saved = 0;
+  for (const [chapterId, patches] of byChapter) {
+    try {
+      await saveSentenceExtras(bookId, chapterId, patches);
+      saved += patches.length;
+    } catch (error) {
+      problems.push(`Could not save production prep: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return saved;
 }
 
 /**

@@ -93,6 +93,18 @@ describe('book extras plan + save', () => {
     expect(plan.kinds.walkthroughs.outdated).toEqual([2]);
     expect(plan.kinds.walkthroughs.existing[0]!.summary).toMatch(/^older format/);
   });
+
+  it('saves production prep onto the sentence extras and marks it present', async () => {
+    const reply = ['=== Sentence 2 ===', 'PROMPT: The other one is paper.', 'REGISTER: polite', 'HINT: 紙 | paper'].join('\n');
+    const snapshot: BookExtrasRunSnapshot = { bookId, sentenceIds: ids, kinds: { production: { handles: [1, 2], replaceHandles: [] } } };
+    const result = await saveBookAssistExtras(snapshot, { 'production:1-3': reply });
+    expect(result.saved.production).toBe(1);
+    const row = (await getDb().sentenceExtras.get(ids[1]!))!;
+    expect(row.productionPrep).toMatchObject({ prompt: 'The other one is paper.', version: 1, context: { register: 'polite' } });
+    const plan = await planBookAssistExtras(bookId);
+    expect(plan.kinds.production.existing.map((e) => e.handle)).toEqual([2]);
+    expect(plan.kinds.production.missing).toEqual([1, 3]);
+  });
 });
 
 describe('constructionChecked', () => {

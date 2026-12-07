@@ -20,7 +20,7 @@ import { singleExtraBlock, type CombinedReplySections, type ExtraKind } from './
 import { logPatch, parallelProgress, type AssistBackend, type AssistRunState } from './assistRun';
 import type { GrammarPatternRef } from './grammarLinkReply';
 
-export const BOOK_EXTRA_KINDS = ['structure', 'walkthroughs', 'grammar'] as const;
+export const BOOK_EXTRA_KINDS = ['structure', 'walkthroughs', 'grammar', 'production'] as const;
 export type BookExtraKind = (typeof BOOK_EXTRA_KINDS)[number];
 
 /** Handles (1-based book positions) each extra should be generated for. */

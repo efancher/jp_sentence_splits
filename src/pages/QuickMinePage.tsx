@@ -246,6 +246,7 @@ export function QuickMinePage() {
     comprehension: false,
     particles: false,
     grammar: false,
+    production: false,
   });
   const [extras, setExtras] = useState<CombinedReplySections | null>(null);
   const [replyWarnings, setReplyWarnings] = useState<string[]>([]);

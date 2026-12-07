@@ -14,6 +14,7 @@ import { formatWizardTimestamp, type WizardTranscriptSeg } from './miningTranscr
 import { CONSTRUCTION_SHAPE, buildConstructionInstructions } from './phraseConstruction';
 import { WALKTHROUGH_SHAPE, buildWalkthroughInstructions } from './contextWalkthrough';
 import { GRAMMAR_HEADING, GRAMMAR_INSTRUCTION_LINES } from './grammarLinkReply';
+import { PRODUCTION_INSTRUCTION_LINES, PRODUCTION_PREP_HEADING } from './productionPrep';
 
 export interface CombinedPromptOptions {
   targets?: boolean;
@@ -24,6 +25,8 @@ export interface CombinedPromptOptions {
   particles?: boolean;
   /** Book-page extra only (needs the learner's pattern list); never part of a Quick import prompt. */
   grammar?: boolean;
+  /** Book-page extra only: English prompts, situation and hints for sentence-production practice. */
+  production?: boolean;
 }
 
 export const END_MARKER = '=== END ===';
@@ -116,6 +119,7 @@ function withDefaults(options: CombinedPromptOptions): Required<CombinedPromptOp
     comprehension: options.comprehension ?? false,
     particles: options.particles ?? false,
     grammar: options.grammar ?? false,
+    production: options.production ?? false,
   };
 }
 
@@ -235,6 +239,7 @@ function extraBlocks(opts: Required<CombinedPromptOptions>): { heading: string; 
     });
   }
   if (opts.grammar) blocks.push({ heading: GRAMMAR_HEADING, lines: GRAMMAR_INSTRUCTION_LINES });
+  if (opts.production) blocks.push({ heading: PRODUCTION_PREP_HEADING, lines: PRODUCTION_INSTRUCTION_LINES });
   return blocks;
 }
 
@@ -250,6 +255,7 @@ export function singleExtraBlock(kind: ExtraKind): { heading: string; lines: str
     comprehension: false,
     particles: false,
     grammar: false,
+    production: false,
     [kind]: true,
   };
   return extraBlocks(only)[0]!;
@@ -303,9 +309,11 @@ export interface CombinedReplySections {
   particles: string;
   /** Book-page grammar extra only: never present in a Quick import reply. */
   grammar?: string;
+  /** Book-page production-prep extra only. */
+  production?: string;
 }
 
-type ImportReplyKey = Exclude<keyof CombinedReplySections, 'grammar'>;
+type ImportReplyKey = Exclude<keyof CombinedReplySections, 'grammar' | 'production'>;
 
 const SECTION_HEADER_RE =
   /^={2,}\s*(SENTENCES|EPISODE PACK|STRUCTURE|COMPREHENSION|PARTICLES|END)\s*={2,}$/i;

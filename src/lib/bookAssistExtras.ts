@@ -12,6 +12,7 @@ import { getBookWithExtras } from '../db/sentenceExtras';
 import { CONTEXT_WALKTHROUGH_VERSION, mergeChapterWalkthroughs, sentencesNeedingWalkthrough, validWalkthroughFor } from './contextWalkthrough';
 import { chunksMatchSource } from './chunking';
 import { connectivesWithoutLink, linkablePatterns, parseBookGrammarReply, type GrammarPatternRef } from './grammarLinkReply';
+import { PRODUCTION_PREP_VERSION } from './productionPrep';
 import { applyQuickImportExtras, type Rejection } from './quickImportExtras';
 import { BOOK_EXTRA_KINDS, mergeBookExtraReplies, type BookExtraKind, type BookExtraSelection } from './bookAssistRun';
 
@@ -41,6 +42,7 @@ export const BOOK_EXTRA_LABELS: Record<BookExtraKind, { label: string; hint: str
   walkthroughs: { label: 'Walkthrough explanations', hint: 'how the parts make the meaning in context', existingNoun: 'a walkthrough' },
   structure: { label: 'Sentence structure', hint: 'how the sentence splits into chunks', existingNoun: 'a saved analysis or draft' },
   grammar: { label: 'Grammar links', hint: 'which of your grammar patterns each sentence uses (shown once the sentence is walked through)', existingNoun: 'grammar links' },
+  production: { label: 'Production practice prep', hint: 'English prompts, situation and hints for writing the sentence yourself', existingNoun: 'production prep' },
 };
 
 function truncate(text: string, max = 70): string {
@@ -93,6 +95,7 @@ export async function planBookAssistExtras(bookId: string): Promise<BookExtrasPl
     structure: emptyStatus(),
     walkthroughs: emptyStatus(),
     grammar: emptyStatus(),
+    production: emptyStatus(),
   };
   sentences.forEach((sentence, index) => {
     const analysis = analyses[index];
@@ -118,6 +121,13 @@ export async function planBookAssistExtras(bookId: string): Promise<BookExtrasPl
     if (linked > 0) mark('grammar', `${linked} pattern${linked === 1 ? '' : 's'}${noLink}`);
     else mark('grammar', extraRows[index]?.grammarChecked ? `checked, nothing to link${noLink}` : null);
     if (connectives.length > 0) kinds.grammar.outdated.push(sentence.handle);
+
+    const prep = extraRows[index]?.productionPrep;
+    if (!prep) mark('production', null);
+    else {
+      mark('production', truncate(prep.prompt));
+      if (prep.version < PRODUCTION_PREP_VERSION) kinds.production.outdated.push(sentence.handle);
+    }
 
     const draft = chapter?.structureDrafts?.[sentence.id];
     if (analysis?.chunks?.length) mark('structure', `saved analysis: ${truncate(analysis.chunks.map((c) => c.japanese).join(' / '))}`);
@@ -161,7 +171,7 @@ export async function saveBookAssistExtras(
     const entry = snapshot.kinds[kind];
     if (!entry) continue;
     const sections = mergeBookExtraReplies(kind, extraReplies);
-    if (!sections.pack && !sections.structure && !sections.grammar) continue;
+    if (!sections.pack && !sections.structure && !sections.grammar && !sections.production) continue;
 
     const stillMissing = new Set(current.kinds[kind].missing);
     const replace = new Set(entry.replaceHandles);
