@@ -9,6 +9,21 @@ export interface ProductionHint {
   meaning: string;
 }
 
+/** The one thing a variation changes about the sentence; everything else stays the same. */
+export const VARIATION_DIMENSIONS = ['tense', 'politeness', 'subject', 'negation'] as const;
+export type VariationDimension = (typeof VARIATION_DIMENSIONS)[number];
+
+/** A follow-up prompt on the same construction with one dimension changed, with its own model answer. */
+export interface ProductionVariation {
+  dimension: VariationDimension;
+  /** English for the changed sentence (no Japanese). */
+  prompt: string;
+  /** The model Japanese for that prompt. */
+  answer: string;
+}
+
+export const MAX_VARIATIONS = 2;
+
 export interface ProductionPrep {
   /** Natural English for the learner to put into Japanese. */
   prompt: string;
@@ -16,10 +31,12 @@ export interface ProductionPrep {
   context: { speaker?: string; listener?: string; register?: string; setting?: string };
   /** Pieces in sentence order, each revealable as a hint. */
   hints: ProductionHint[];
+  /** Optional follow-ups that keep the construction and change one dimension (see VARIATION_DIMENSIONS). */
+  variations?: ProductionVariation[];
   version: number;
 }
 
-export const PRODUCTION_PREP_VERSION = 1;
+export const PRODUCTION_PREP_VERSION = 2;
 export const PRODUCTION_PREP_HEADING = 'PRODUCTION';
 
 export const PRODUCTION_INSTRUCTION_LINES: string[] = [
@@ -33,6 +50,10 @@ export const PRODUCTION_INSTRUCTION_LINES: string[] = [
   'Then list HINT lines, in sentence order, one per piece a learner could be missing: content words and any grammar',
   'construction, written "HINT: <exact text from the sentence> | <short English meaning>". Copy the text EXACTLY from the',
   'sentence. Skip trivial particles and です/ます. 2-6 hints per sentence.',
+  'Optionally add up to two VARIATION lines that keep the same grammar construction and change exactly ONE thing about the',
+  'sentence, written "VARIATION: <tense|politeness|subject|negation> | <English prompt> | <the Japanese answer>". The English',
+  'prompt must contain no Japanese and must make the change clear. Use a different dimension on each line. Skip VARIATION',
+  'when no natural variation keeps the construction.',
   'Under each "=== Sentence N ===" header write exactly:',
   '=== Sentence 1 ===',
   'PROMPT: I ate breakfast alone this morning.',
@@ -43,6 +64,7 @@ export const PRODUCTION_INSTRUCTION_LINES: string[] = [
   'HINT: 朝ご飯 | breakfast',
   'HINT: 一人で | alone',
   'HINT: 食べた | ate (plain past)',
+  'VARIATION: politeness | I ate breakfast alone this morning (polite). | 今朝、一人で朝ご飯を食べました。',
 ];
 
 export function buildProductionPrompt(sentences: readonly { japanese: string; translation: string }[]): string {
@@ -60,7 +82,7 @@ export function buildProductionPrompt(sentences: readonly { japanese: string; tr
 }
 
 const SECTION_RE = /^===\s*Sentence\s+(\d+)\s*===$/;
-const FIELD_RE = /^(PROMPT|SPEAKER|LISTENER|REGISTER|SETTING|HINT)\s*[:：]\s*(.*)$/i;
+const FIELD_RE = /^(PROMPT|SPEAKER|LISTENER|REGISTER|SETTING|HINT|VARIATION)\s*[:：]\s*(.*)$/i;
 const HAS_JAPANESE = /[぀-ヿ㐀-鿿]/;
 
 function clean(value: string | undefined): string | undefined {
@@ -71,6 +93,7 @@ function clean(value: string | undefined): string | undefined {
 function parseSection(japanese: string, lines: string[]): ProductionPrep | null {
   const fields = new Map<string, string>();
   const hints: ProductionHint[] = [];
+  const variations: ProductionVariation[] = [];
   for (const raw of lines) {
     const match = FIELD_RE.exec(raw.trim());
     if (!match) continue;
@@ -82,6 +105,15 @@ function parseSection(japanese: string, lines: string[]): ProductionPrep | null 
       const meaning = rest.join(' | ').trim();
       // A hint whose text is not in the sentence would reveal something the learner cannot use: drop it.
       if (text && meaning && japanese.includes(text) && !hints.some((h) => h.japanese === text)) hints.push({ japanese: text, meaning });
+    } else if (key === 'VARIATION') {
+      const [dimension, text, answer] = value.split(/\s*[|｜]\s*/).map((part) => part.trim());
+      const known = VARIATION_DIMENSIONS.find((d) => d === dimension?.toLowerCase());
+      // Needs a known dimension, an English prompt with no Japanese, a Japanese answer different from the sentence,
+      // and only one variation per dimension.
+      if (
+        known && text && answer && !HAS_JAPANESE.test(text) && HAS_JAPANESE.test(answer) && answer !== japanese &&
+        !variations.some((v) => v.dimension === known) && variations.length < MAX_VARIATIONS
+      ) variations.push({ dimension: known, prompt: text, answer });
     } else if (!fields.has(key)) fields.set(key, value);
   }
   const prompt = fields.get('PROMPT')?.trim() ?? '';
@@ -97,6 +129,7 @@ function parseSection(japanese: string, lines: string[]): ProductionPrep | null 
       setting: clean(fields.get('SETTING')),
     },
     hints,
+    ...(variations.length > 0 ? { variations } : {}),
     version: PRODUCTION_PREP_VERSION,
   };
 }

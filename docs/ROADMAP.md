@@ -1510,8 +1510,18 @@ precedent).
     never blocks). Planner-only, no migration. Manual test: with two sentences
     each linked to patterns of family A and one of B, all due, the plan's two
     Write checks should be from different families.
-  - *Variation prompts (not built):* same pattern, one dimension changed
-    (tense, politeness, subject); needs a new book-assist extra and schema.
+  - *Variation prompts (built 2026-12-07):* the existing `PRODUCTION` extra
+    reply may carry up to two `VARIATION: <tense|politeness|subject|negation>
+    | <English> | <Japanese>` lines (parsed in `productionPrep.ts`, stored in
+    the `productionPrep` jsonb as `variations`; no migration; prep version 2,
+    so older prep shows as "older format" and can be regenerated). After a
+    Write attempt is recorded the card offers "Try it with a different
+    <dimension>": same card, no hints, its own model answer, attempt tagged
+    `production.variation` and ignored by placement and Write check timing.
+    Manual test: regenerate production prep for a book, write a sentence,
+    rate it, tap the variation button, write and rate; confirm the first
+    sentence's rung and due date are unchanged. Not run against the live box;
+    no Playwright spec for the variation button yet (jsdom test only).
 
 ## Possibilities (active sentence-production bridge)
 

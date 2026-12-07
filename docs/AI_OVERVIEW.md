@@ -304,7 +304,9 @@ placement rung from `productionPlacement.ts` (2 words + grammar shown, 1 words,
 (`PlannerSessionStep.writeCheck`, `findWriteCheckCandidates` in
 `learningOrchestrator.ts`) for introduced sentences with prep; they are not
 counted as lessons. Candidates are interleaved by grammar-pattern `family`
-(`interleaveByFamily`), avoiding the family written last.
+(`interleaveByFamily`), avoiding the family written last. The prep may include
+up to two one-dimension `variations` offered after an attempt (tagged
+`production.variation`, excluded from placement and timing).
 
 ### 0. Learning Orchestrator — `HomePage.tsx` (`/`, the index route),
 `SessionRunnerPage.tsx` (`/session/:sessionId`)

@@ -17,7 +17,7 @@ import {
 import { runProductionJudge, type JudgeAsk } from '../lib/productionJudgeRun';
 import type { CombinedJudgement, JudgeVerdict } from '../lib/productionJudge';
 import { RUNG_LABELS, rungLadder, type Rung } from '../lib/productionPlacement';
-import type { ProductionPrep } from '../lib/productionPrep';
+import type { ProductionPrep, ProductionVariation } from '../lib/productionPrep';
 
 import type { LessonEventInput } from './TargetLessonCard';
 
@@ -41,7 +41,48 @@ const VERDICT_TEXT: Record<JudgeVerdict, string> = {
 
 type Phase = 'writing' | 'rating' | 'recorded';
 
-export function SentenceProductionCard({
+type CardProps = {
+  sentence: { id: string; japanese: string };
+  prep: ProductionPrep;
+  grammar: GrammarHintPattern[];
+  targetGrammar?: string;
+  visitId: string;
+  quietMode: boolean;
+  startRung?: Rung;
+  judge?: JudgeAsk;
+  onEvent: (event: LessonEventInput) => void;
+  onClose: () => void;
+};
+
+/**
+ * The Write card plus its optional variation follow-ups (one dimension changed, own model answer). A variation
+ * is the same card on a different prompt with no hints; its attempts are tagged and never move placement.
+ */
+export function SentenceProductionCard(props: CardProps) {
+  const [variant, setVariant] = useState<ProductionVariation | null>(null);
+  const variations = props.prep.variations ?? [];
+  if (variant) {
+    const next = variations.find((v) => v.dimension !== variant.dimension);
+    return (
+      <ProductionCardBody
+        key={variant.dimension}
+        {...props}
+        sentence={{ id: props.sentence.id, japanese: variant.answer }}
+        prep={{ ...props.prep, prompt: variant.prompt, hints: [], variations: undefined }}
+        grammar={[]}
+        targetGrammar={undefined}
+        startRung={0}
+        variation={variant.dimension}
+        followUps={next ? [next] : []}
+        onFollowUp={setVariant}
+        onClose={() => setVariant(null)}
+      />
+    );
+  }
+  return <ProductionCardBody {...props} followUps={variations} onFollowUp={setVariant} />;
+}
+
+function ProductionCardBody({
   sentence,
   prep,
   grammar,
@@ -50,21 +91,16 @@ export function SentenceProductionCard({
   quietMode,
   startRung = 0,
   judge,
+  variation,
+  followUps,
+  onFollowUp,
   onEvent,
   onClose,
-}: {
-  sentence: { id: string; japanese: string };
-  prep: ProductionPrep;
-  grammar: GrammarHintPattern[];
-  targetGrammar?: string;
-  visitId: string;
-  quietMode: boolean;
-  /** What is already open when the card starts (see productionPlacement.ts); 0 is blank. */
-  startRung?: Rung;
-  /** Injected for tests; defaults to the box assistant with the learner's chosen backend. */
-  judge?: JudgeAsk;
-  onEvent: (event: LessonEventInput) => void;
-  onClose: () => void;
+}: CardProps & {
+  /** Set when this card is a variation follow-up (the dimension that changed). */
+  variation?: string;
+  followUps: ProductionVariation[];
+  onFollowUp: (variation: ProductionVariation) => void;
 }) {
   const [answer, setAnswer] = useState('');
   const [phase, setPhase] = useState<Phase>('writing');
@@ -119,6 +155,7 @@ export function SentenceProductionCard({
       judged: judged ? { reply: judged.judgement.reply, telemetry: judged.judgement.telemetry, backend: judged.backend } : undefined,
       disagreed,
       startRung: rung,
+      variation,
     });
     onEvent({
       id: createId('sl_event'),
@@ -154,8 +191,8 @@ export function SentenceProductionCard({
   return (
     <section className="panel stack" aria-label="Write it in Japanese" style={{ gap: '0.5rem' }}>
       <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <strong>Write it in Japanese</strong>
-        <button type="button" onClick={onClose}>Back to the walkthrough</button>
+        <strong>{variation ? `Now change one thing: ${variation}` : 'Write it in Japanese'}</strong>
+        <button type="button" onClick={onClose}>{variation ? 'Back to the first sentence' : 'Back to the walkthrough'}</button>
       </div>
       <div className="stack" style={{ gap: '0.15rem' }}>
         <div lang="en"><strong>{prep.prompt}</strong></div>
@@ -164,12 +201,12 @@ export function SentenceProductionCard({
 
       {phase === 'writing' ? (
         <>
-          <label className="row muted" style={{ gap: '0.4rem', alignItems: 'center' }}>
+          {variation ? null : <label className="row muted" style={{ gap: '0.4rem', alignItems: 'center' }}>
             Start with
             <select aria-label="Starting support" value={rung} onChange={(event) => chooseRung(Number(event.target.value) as Rung)}>
               {([2, 1, 0] as Rung[]).map((value) => <option key={value} value={value}>{RUNG_LABELS[value]}</option>)}
             </select>
-          </label>
+          </label>}
           <textarea rows={2} lang="ja" aria-label="Your Japanese" value={answer} onChange={(event) => setAnswer(event.target.value)} />
           <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
             <button type="button" className="primary" disabled={busy || !answer.trim()} onClick={() => void check()}>
@@ -241,7 +278,18 @@ export function SentenceProductionCard({
               </div>
             </div>
           ) : (
-            <div role="status">Recorded. Your review schedule is unchanged.</div>
+            <div className="stack" style={{ gap: '0.3rem' }}>
+              <div role="status">Recorded. Your review schedule is unchanged.</div>
+              {followUps.length > 0 ? (
+                <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {followUps.map((item) => (
+                    <button key={item.dimension} type="button" onClick={() => onFollowUp(item)}>
+                      Try it with a different {item.dimension}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           )}
         </>
       )}

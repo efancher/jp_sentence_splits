@@ -89,6 +89,8 @@ export interface ProductionAttemptDetail {
   tries: number;
   /** Rung (0 blank, 1 words shown, 2 words and grammar shown) the card started at; see productionPlacement.ts. */
   startRung?: 0 | 1 | 2;
+  /** Set when this was a variation follow-up (one dimension changed); such attempts never move placement or Write check timing. */
+  variation?: string;
 }
 
 export function buildAttemptDetail(input: {
@@ -98,6 +100,7 @@ export function buildAttemptDetail(input: {
   judged?: { reply: StageBReply; telemetry: JudgeTelemetry; backend: string | null };
   disagreed?: boolean;
   startRung?: 0 | 1 | 2;
+  variation?: string;
 }): ProductionAttemptDetail {
   const { ladder, judged } = input;
   return {
@@ -121,5 +124,6 @@ export function buildAttemptDetail(input: {
     referenceShown: ladder.referenceShown,
     tries: input.tries,
     ...(input.startRung !== undefined ? { startRung: input.startRung } : {}),
+    ...(input.variation ? { variation: input.variation } : {}),
   };
 }

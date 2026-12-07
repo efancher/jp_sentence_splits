@@ -43,6 +43,16 @@ describe('placementFromAttempts', () => {
     expect(placementFromAttempts(six).rung).toBe(0);
   });
 
+  it('variation follow-ups never move the rung or the streak', () => {
+    const variation = (n: number) => attempt('s', n, 'got_it', detail({ variation: 'tense' }));
+    expect(placementFromAttempts([attempt('s', 6, 'got_it'), variation(5), variation(4)])).toMatchObject({ rung: 2, easyStreak: 1, attempts: 1 });
+  });
+
+  it('a variation attempt does not count as contact for Write check timing', () => {
+    const events = [walked('s', 5), attempt('s', 1, 'got_it', detail({ variation: 'tense' }))];
+    expect(sentencesDueForWriteCheck(events, new Set(['s']), now)[0]).toMatchObject({ neverAttempted: true });
+  });
+
   it('a struggle restarts the streak but never raises the rung', () => {
     const events = [attempt('s', 6, 'got_it'), attempt('s', 5, 'close'), attempt('s', 4, 'got_it')];
     expect(placementFromAttempts(events)).toMatchObject({ rung: 2, easyStreak: 1 });

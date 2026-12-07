@@ -104,4 +104,32 @@ describe('SentenceProductionCard', () => {
     await user.click(screen.getByRole('button', { name: 'Struggled' }));
     expect(onEvent.mock.calls[0]![0].production.startRung).toBe(0);
   });
+
+  it('offers a variation after recording, tags its attempt, and shows that model answer', async () => {
+    const user = userEvent.setup();
+    const onEvent = vi.fn();
+    render(
+      <SentenceProductionCard
+        sentence={sentence}
+        prep={{ ...prep, variations: [{ dimension: 'negation', prompt: 'I did not eat breakfast.', answer: '朝ご飯を食べませんでした。' }] }}
+        grammar={[]}
+        visitId="v"
+        quietMode={false}
+        judge={async (_p, label) => (label.includes('analysis') ? stageA : stageB)}
+        onEvent={onEvent}
+        onClose={() => undefined}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /rate it/i }));
+    await user.click(screen.getByRole('button', { name: 'Easy' }));
+    await user.click(screen.getByRole('button', { name: 'Try it with a different negation' }));
+    expect(screen.getByText('I did not eat breakfast.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Starting support')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /rate it/i }));
+    expect(screen.getByText('朝ご飯を食べませんでした。')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Easy' }));
+    expect(onEvent).toHaveBeenCalledTimes(2);
+    expect(onEvent.mock.calls[0]![0].production.variation).toBeUndefined();
+    expect(onEvent.mock.calls[1]![0].production.variation).toBe('negation');
+  });
 });

@@ -44,6 +44,23 @@ describe('parseProductionReply', () => {
     expect(out[2]).toBeNull();
   });
 
+  it('keeps only valid variations: known dimension, English prompt, Japanese answer, one per dimension, max two', () => {
+    const lines = (...v: string[]) => ['=== Sentence 1 ===', 'PROMPT: I ate breakfast alone.', ...v].join('\n');
+    const [prep] = parseProductionReply(
+      lines(
+        'VARIATION: politeness | I ate breakfast alone (polite). | 朝ご飯を一人で食べました。',
+        'VARIATION: politeness | Again polite. | 朝ご飯を一人で食べました。',
+        'VARIATION: color | Changed color. | 青い朝ご飯を食べた。',
+        'VARIATION: tense | 朝ご飯を食べる。 | 朝ご飯を一人で食べる。',
+        'VARIATION: negation | I did not eat breakfast alone. | 朝ご飯を一人で食べなかった。',
+        'VARIATION: subject | He ate it. | 彼は朝ご飯を一人で食べた。',
+      ),
+      sentences,
+    );
+    expect(prep!.variations!.map((v) => v.dimension)).toEqual(['politeness', 'negation']);
+    expect(parseProductionReply(lines('VARIATION: tense | Same. | 朝ご飯を一人で食べた。'), sentences)[0]!.variations).toBeUndefined();
+  });
+
   it('builds a numbered prompt', () => {
     expect(buildProductionPrompt([{ japanese: '行く。', translation: 'I go.' }])).toContain('Sentence 1: 行く。 || I go.');
   });

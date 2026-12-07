@@ -59,7 +59,8 @@ export interface ProductionPlacement {
 type AttemptEvent = Pick<SentenceLearningEvent, 'timestamp' | 'outcome' | 'production'>;
 
 export function placementFromAttempts(attempts: readonly AttemptEvent[]): ProductionPlacement {
-  const sorted = [...attempts].filter((event) => event.production).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  // Variation follow-ups practise a changed sentence, so they say nothing about this one.
+  const sorted = [...attempts].filter((event) => event.production && !event.production.variation).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   let rung: Rung = DEFAULT_START_RUNG;
   let streak = 0;
   for (const event of sorted) {
@@ -116,6 +117,7 @@ export function sentencesDueForWriteCheck(
   for (const event of events) {
     if (!candidateIds.has(event.sentenceId)) continue;
     if (event.action !== 'walkthrough_completed' && event.action !== 'production_attempt') continue;
+    if (event.production?.variation) continue;
     const list = bySentence.get(event.sentenceId) ?? [];
     list.push(event);
     bySentence.set(event.sentenceId, list);
