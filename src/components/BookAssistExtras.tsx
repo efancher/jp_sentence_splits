@@ -12,6 +12,7 @@ import {
 } from '../lib/bookAssistExtras';
 import { describeRejections } from '../lib/quickImportExtras';
 import { AssistRunActivity } from './AssistRunActivity';
+import { DeferredPrepQueue } from './DeferredPrepQueue';
 import { BOOK_EXTRA_KINDS, type BookExtraKind } from '../lib/bookAssistRun';
 import { ASSIST_CONCURRENCY_KEY, readStoredConcurrency, type AssistBackend } from '../lib/assistRun';
 import {
@@ -302,6 +303,8 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
           page. Tick the extras you want; by default only sentences that don't have one yet are sent. Sentences that already
           have one are left alone unless you choose to replace them.
         </p>
+
+        {open ? <DeferredPrepQueue bookId={bookId} onApplied={() => void refreshPlan()} /> : null}
 
         {active ? (
           <div className="stack" style={{ gap: '0.4rem' }}>
