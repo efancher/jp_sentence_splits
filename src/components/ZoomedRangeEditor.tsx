@@ -49,6 +49,7 @@ export function ZoomedRangeEditor({
   const [edges, setEdges] = useState<TimeRangeMs>(value);
   const [playing, setPlaying] = useState(false);
   const [withContext, setWithContext] = useState(false);
+  const [rate, setRate] = useState(1);
   const playerRef = useRef(new RangePlayer());
 
   useEffect(() => {
@@ -79,7 +80,7 @@ export function ZoomedRangeEditor({
   const play = (range: TimeRangeMs, loop: boolean) => {
     if (!buffer) return;
     setPlaying(loop);
-    void playerRef.current.play(buffer, range, { onEnded: () => setPlaying(false) });
+    void playerRef.current.play(buffer, range, { rate, onEnded: () => setPlaying(false) });
   };
 
   const audition = (kind: 'start' | 'end', which: 'outside' | 'inside') => {
@@ -135,6 +136,16 @@ export function ZoomedRangeEditor({
             <label className="row" style={{ gap: '0.3rem', alignItems: 'center' }}>
               <input type="checkbox" checked={withContext} onChange={(e) => setWithContext(e.target.checked)} />
               with 0.5 s of context
+            </label>
+            <label className="row" style={{ gap: '0.3rem', alignItems: 'center' }}>
+              Speed
+              <select value={rate} onChange={(e) => setRate(Number(e.target.value))} aria-label="Playback speed">
+                {[1, 0.75, 0.5, 0.25].map((r) => (
+                  <option key={r} value={r}>
+                    {r}×
+                  </option>
+                ))}
+              </select>
             </label>
             <span className="muted" style={{ fontSize: '0.85rem' }}>
               {rounded.startMs}–{rounded.endMs} ms ({rounded.endMs - rounded.startMs} ms)
