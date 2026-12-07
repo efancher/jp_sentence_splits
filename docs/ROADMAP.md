@@ -1443,7 +1443,21 @@ precedent).
   learner-chosen backend (`quickmine.assistBackend`: auto / codex / claude /
   opencode) via `runAssist`, which will take an optional backend in step 3. No
   Edge Function and no per-token API; unavailable box = typed "judge
-  unavailable" result and the offline diff fallback. Eval arms are backends. Not yet run against a model.
+  unavailable" result and the offline diff fallback. Eval arms are backends.
+  Measured 2026-12-06 on the box (default order), 56 cases: v1 52/56, v2 55/56,
+  v3 49/56, v4 52/56 single-pass. Prompt-only tuning oscillated (stricter rules
+  traded over-acceptance for false rejection; one polarity-flip case flipped
+  between runs), so v5 stops tuning and adds noise handling: majority of 3
+  Stage B votes (split = median by leniency, shown as "not sure"), a guard that
+  softens a `wrong` whose own `meaning_match` is `full`, and per-attempt
+  telemetry (`JudgeTelemetry`: votes, unanimous, split, wrongDowngraded).
+  v5 x3 votes: 53/56, 0 over-accepted, every correct/alternative case passes;
+  two over-strict `wrong`s on flawed answers (reg-02 honorific to a friend,
+  gram-08 が for を) remain, so the strict "zero false rejections" count is 2.
+  Single votes agree 157/168; 11/56 cases were not unanimous, 1 split. Open:
+  gram-08/reg-02 misreadings come from Stage A's interpretation; consider a
+  "disagree with judge" learner action. **Measure later:** step 3 attempt events
+  should carry the telemetry so the real split/disagreement rate is visible.
 - **Prep job (step 2):** generate English prompt, context (speaker/listener/
   register/direction), chunks and hint text per introduced sentence on the box
   `/assist-runs` path; store like `Chapter.contextWalkthroughs` (verify first).
