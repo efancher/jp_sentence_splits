@@ -5,6 +5,9 @@ After=youtube-mining-api.service
 [Service]
 Type=oneshot
 WorkingDirectory=%h/projects/jp_sentence_splits
-# SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY come from the repo's .env (read by scripts/lib/env.ts); never log them.
+# SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY: same file the mining API uses; never log them.
+EnvironmentFile=%h/.config/youtube-mining/supabase.env
+# systemd's PATH has no node; match the nvm install the other units use.
+Environment=PATH=%h/.nvm/versions/node/v24.19.0/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/usr/bin/env npx tsx scripts/assist-queue-worker.ts
 TimeoutStartSec=2h
