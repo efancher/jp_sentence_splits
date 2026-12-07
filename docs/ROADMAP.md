@@ -1458,17 +1458,23 @@ precedent).
   gram-08/reg-02 misreadings come from Stage A's interpretation; consider a
   "disagree with judge" learner action. **Measure later:** step 3 attempt events
   should carry the telemetry so the real split/disagreement rate is visible.
-- **Prep job (step 2):** generate English prompt, context (speaker/listener/
-  register/direction), chunks and hint text per introduced sentence on the box
-  `/assist-runs` path; store like `Chapter.contextWalkthroughs` (verify first).
-  English prompts are generated and editable, not hand-seeded.
-- **Reader tool + ladder (step 3):** rungs A chunk map + word bank, B word bank
-  and grammar chips, C tap-to-reveal only, D English and context only; "Show
-  model" is a logged action, not a rung. Independent vocabulary and grammar
-  reveal tracks; record what was revealed. Three-button self-rating (Easy /
-  Struggled / Needed help) as a `target_practice`-style synced event, no new
-  tables. Offline fallback: UniDic lemma/pattern diff against the reference
-  (folded by sound for romaji), never penalising dropped subjects.
+- **Prep job (step 2, built 2026-12-07):** `src/lib/productionPrep.ts` plus a
+  `production` book-assist extra (box `/assist-runs`; Book assist panel lists
+  missing/outdated). Saved on `SentenceExtras.productionPrep` (English prompt,
+  context, ordered word hints, version). Migration `20261207000000`.
+- **Reader tool + ladder (step 3, built 2026-12-07):** "Write it in Japanese" in
+  the sentence walkthrough (`SentenceProductionCard`), shown only for sentences
+  with prep. Independent word-hint and grammar tracks (grammar: pattern name,
+  then structure, from the sentence's linked patterns), "Show the model" as a
+  logged action, "Check my Japanese" runs the v5 judge through `runAssist` with
+  the learner's backend (`quickmine.assistBackend`), a split shows as "not
+  sure", an unavailable box shows the model for self-comparison. Three-button
+  self-rating (Easy / Struggled / Needed help -> got_it / close / needed_help)
+  logs a `production_attempt` sentence learning event (`production` jsonb:
+  judge verdict + telemetry + backend, hints opened, tries, "I disagree"); no
+  Review/FSRS. Migration `20261207010000` (not applied to production).
+  Open: UniDic-diff offline fallback (folded by sound for romaji), a Playwright
+  spec, a manual phone check, a real-box run of the card.
 - **Placement (step 4):** two consecutive easy unassisted successes before the
   starting rung drops; hints are never punished; learner can set the rung.
 - **Grammar families (step 5):** vary one dimension at a time; interleave
