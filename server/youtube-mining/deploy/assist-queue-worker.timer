@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the deferred assist queue every minute
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run queued assistant requests (deferred assist queue)
+After=youtube-mining-api.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/jp_sentence_splits
+# SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY come from the repo's .env (read by scripts/lib/env.ts); never log them.
+ExecStart=/usr/bin/env npx tsx scripts/assist-queue-worker.ts
+TimeoutStartSec=2h
