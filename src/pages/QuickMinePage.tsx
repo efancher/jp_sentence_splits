@@ -1019,10 +1019,9 @@ export function QuickMinePage() {
   }
 
   /** Time a commit; the wait before it is the user reading the preview. */
-  async function timedCommit<T>(commit: () => Promise<T>): Promise<T> {
+  async function timedCommit<T>(commit: (onStep: (label: string) => void) => Promise<T>): Promise<T> {
     timerRef.current?.mark('your review');
-    const result = await commit();
-    timerRef.current?.mark('save to book');
+    const result = await commit((label) => timerRef.current?.mark(label));
     return result;
   }
 
@@ -1033,6 +1032,7 @@ export function QuickMinePage() {
         if (!source) throw new Error('Source metadata is missing.');
         const timings = createStageTimer('quick-import');
         timerRef.current = timings;
+        let downloadStarted = false;
         // Cut on the server (it keeps going if this phone sleeps), then fetch the clips a few at a time.
         const clipped = await clipMiningBatch(
           jobId!,
@@ -1043,15 +1043,20 @@ export function QuickMinePage() {
             endMs: row.endMs,
           })),
           {
-            onProgress: (phase, done, total) =>
+            onProgress: (phase, done, total) => {
+              if (phase === 'downloading' && !downloadStarted) {
+                downloadStarted = true;
+                timings.mark('server cut');
+              }
               setBusyNote(
                 phase === 'clipping'
                   ? `The server is cutting sentences from the source… ${done}/${total}. You can lock your phone; it keeps going.`
                   : `Downloading clips… ${done}/${total}`,
-              ),
+              );
+            },
           },
         );
-        timings.mark('clip + download');
+        timings.mark(downloadStarted ? 'download clips' : 'clip + download');
         const sentences: ShadowingSentenceInput[] = [];
         const audio: ShadowingAudioDraft[] = [];
         const clipIdByHandle = new Map<number, string>();
@@ -1813,8 +1818,9 @@ export function QuickMinePage() {
               ? {
                   commitLabel: `Add as a new chapter of “${targetBook.title}”`,
                   onCommit: (p: ShadowingImportPreview) =>
-                    timedCommit(() =>
+                    timedCommit((onStep) =>
                     commitSeriesEpisodeImport({
+                      onStep,
                       targetBookId: targetBook.id,
                       episodeTitle: source.title,
                       sourceId: podcastEpisodeSourceUrl || source.url,
@@ -1826,8 +1832,9 @@ export function QuickMinePage() {
               ? {
                   commitLabel: 'Add as a new chapter',
                   onCommit: (p: ShadowingImportPreview) =>
-                    timedCommit(() =>
+                    timedCommit((onStep) =>
                     commitSeriesEpisodeImport({
+                      onStep,
                       seriesId: `podcast-series-${hashString(podcastFeedUrl.trim())}`,
                       seriesTitle: podcastFeed?.title || resumedSeriesTitle || source.title,
                       seriesUrl: podcastFeedUrl.trim(),
@@ -1837,7 +1844,7 @@ export function QuickMinePage() {
                       preview: p,
                     })),
                 }
-              : { onCommit: (p: ShadowingImportPreview) => timedCommit(() => commitShadowingPackageImport(p)) })}
+              : { onCommit: (p: ShadowingImportPreview) => timedCommit((onStep) => commitShadowingPackageImport(p, { onStep })) })}
             onImported={async (result) => {
               if (jobId) {
                 void updateMiningImportForJob(jobId, {
@@ -1853,7 +1860,9 @@ export function QuickMinePage() {
                 const byNumber = Array.from({ length: maxHandle }, (_, i) => sentenceIdByHandle.get(i + 1));
                 let notice: string | undefined;
                 try {
-                  const applied = await applyQuickImportExtras(result.bookId, result.chapterId, extras, byNumber);
+                  const applied = await applyQuickImportExtras(result.bookId, result.chapterId, extras, byNumber, {
+                    onStep: (label) => timerRef.current?.mark(label),
+                  });
                   if (applied.problems.length > 0) notice = applied.problems.join(' ');
                 } catch (err) {
                   console.error('Quick import extras failed', err);
@@ -1861,7 +1870,6 @@ export function QuickMinePage() {
                 }
                 // Landing page shows this once; otherwise a dropped chunking/walkthrough part goes unnoticed.
                 if (notice) writeImportExtrasNotice(result.bookId, notice);
-                timerRef.current?.mark('extras');
               }
               timerRef.current?.save();
               if (jobId) {

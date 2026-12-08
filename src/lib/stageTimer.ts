@@ -15,20 +15,23 @@ export interface StageTimer {
 export function createStageTimer(name: string): StageTimer {
   let last = Date.now();
   const marks: [string, number][] = [];
+  const save = () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(marks));
+    } catch {
+      // Storage unavailable: timings are diagnostics only.
+    }
+  };
   return {
     mark(label) {
       const now = Date.now();
       marks.push([label, now - last]);
       console.info(`[${name}] ${label}: ${((now - last) / 1000).toFixed(1)}s`);
       last = now;
+      // Persist as we go: iOS may unload the page before the import finishes.
+      save();
     },
-    save() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(marks));
-      } catch {
-        // Storage unavailable: timings are diagnostics only.
-      }
-    },
+    save,
   };
 }
 

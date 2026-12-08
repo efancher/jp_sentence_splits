@@ -3043,6 +3043,7 @@ export async function previewShadowingPackageFile(
  */
 export async function commitShadowingPackageImport(
   preview: ShadowingImportPreview,
+  options: { onStep?: (label: string) => void } = {},
 ): Promise<{ batchId: string; bookId: string; chapterId?: string; refreshed: boolean }> {
   const db = getDb();
   const sourceKey = `shadowing:${preview.source.id}`;
@@ -3062,6 +3063,7 @@ export async function commitShadowingPackageImport(
     // stored per chapter, so a chapterless book silently drops them.
     ...(existingBook ? {} : { newChapterTitle: preview.source.title }),
   });
+  options.onStep?.('write sentences');
   if (!result.bookId) throw new Error('Shadowing import did not create a book.');
 
   await updateBook(result.bookId, {
@@ -3081,8 +3083,10 @@ export async function commitShadowingPackageImport(
   // the book was previously reordered by hand. Analysis, status, chapters, and
   // notes are untouched because only bookSentences.position changes.
   await reorderBookSentences(result.bookId, selectedIds);
+  options.onStep?.('book + order');
 
   await applySentenceAudioForPreview(result.bookId, preview);
+  options.onStep?.('store audio');
 
   return {
     batchId: result.batchId,
@@ -3239,6 +3243,8 @@ export async function commitSeriesEpisodeImport(options: {
    * or a fixed constant for NHK Easy) — every episode/article with the same
    * seriesId lands in the same book. */
   seriesId?: string;
+  /** Called after each phase with its label, for wall-clock timing. */
+  onStep?: (label: string) => void;
   seriesTitle?: string;
   seriesUrl?: string;
   /**
@@ -3292,6 +3298,7 @@ export async function commitSeriesEpisodeImport(options: {
       ? { chapterId: existingChapter.id }
       : { newChapterTitle: options.episodeTitle }),
   });
+  options.onStep?.('write sentences');
   if (!result.bookId || !result.chapterId) {
     throw new Error('Series episode import did not create a book/chapter.');
   }
@@ -3356,7 +3363,9 @@ export async function commitSeriesEpisodeImport(options: {
     await reorderChaptersChronologically(result.bookId, { skipSync: true });
   }
   await notifyMovedBookSentences(result.bookId, positionsBefore);
+  options.onStep?.('book + order');
   await applySentenceAudioForPreview(result.bookId, options.preview);
+  options.onStep?.('store audio');
 
   return { bookId: result.bookId, chapterId: result.chapterId };
 }

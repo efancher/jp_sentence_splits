@@ -76,7 +76,7 @@ export async function applyQuickImportExtras(
   chapterId: string | undefined,
   sections: CombinedReplySections,
   sentenceIdByNumber: ReadonlyArray<string | undefined>,
-  options: { replaceCheckSentenceIds?: ReadonlySet<string> } = {},
+  options: { replaceCheckSentenceIds?: ReadonlySet<string>; onStep?: (label: string) => void } = {},
 ): Promise<QuickImportExtrasResult> {
   const result: QuickImportExtrasResult = {
     targets: 0,
@@ -122,6 +122,7 @@ export async function applyQuickImportExtras(
       for (const flag of outcome.flagged) flags.push({ sentenceId, chunks: [], note: `Reading check — ${flag}` });
     }
     if (flags.length > 0) await reportChunkIssues('meaning_checks', flags);
+    options.onStep?.('extras: checks + readings');
   }
 
   if (sections.particles) {
@@ -132,14 +133,17 @@ export async function applyQuickImportExtras(
       await setSentenceParticleChecks(sentenceId, checks);
       if (checks.length > 0) result.particles += 1;
     }
+    options.onStep?.('extras: particles');
   }
 
   if (sections.grammar) {
     result.grammarLinks = await applyGrammarLinks(sections.grammar, sentenceIdByNumber, result.problems);
+    options.onStep?.('extras: grammar');
   }
 
   if (sections.production) {
     result.production = await applyProductionPrep(bookId, sections.production, sentenceIdByNumber, result.problems);
+    options.onStep?.('extras: production');
   }
 
   if (sections.pack || sections.structure) {
@@ -160,7 +164,9 @@ export async function applyQuickImportExtras(
       .filter(Boolean)
       .map((part) => remapSentenceHandles(part, handleMap))
       .join('\n\n');
+    options.onStep?.('extras: prepare context');
     const saved = await saveEpisodePackReply(bookId, resolvedChapterId, reply);
+    options.onStep?.('extras: targets + walkthroughs');
     if (saved.error) {
       result.problems.push(saved.error);
     } else {
