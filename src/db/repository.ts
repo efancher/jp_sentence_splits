@@ -3085,8 +3085,7 @@ export async function commitShadowingPackageImport(
   await reorderBookSentences(result.bookId, selectedIds);
   options.onStep?.('book + order');
 
-  await applySentenceAudioForPreview(result.bookId, preview);
-  options.onStep?.('store audio');
+  await applySentenceAudioForPreview(result.bookId, preview, options.onStep);
 
   return {
     batchId: result.batchId,
@@ -3145,9 +3144,11 @@ async function applyBookTranslationOverrides(
 async function applySentenceAudioForPreview(
   bookId: string,
   preview: ShadowingImportPreview,
+  onStep?: (label: string) => void,
 ): Promise<void> {
   const db = getDb();
   await applyBookTranslationOverrides(bookId, preview);
+  onStep?.('translation overrides');
   // Only this import's sentences matter: an indexed lookup, not the whole library.
   const sentenceByKey = new Map(
     (
@@ -3194,6 +3195,7 @@ async function applySentenceAudioForPreview(
     );
     await db.sentenceAudio.bulkPut(audioRecords);
   });
+  onStep?.('store audio');
 
   // Optionally enqueue reference-audio metadata when cloud audio sync is on.
   void (async () => {
@@ -3347,6 +3349,7 @@ export async function commitSeriesEpisodeImport(options: {
   // chapter: a reused sentenceId now has its own row per chapter (see
   // attachSentencesToChapterForImport), so an unscoped reorder could grab
   // the wrong one.
+  options.onStep?.('chapter metadata');
   const positionsBefore = new Map(
     (await db.bookSentences.where('bookId').equals(result.bookId).toArray()).map(
       (item) => [item.id, item.position] as const,
@@ -3356,16 +3359,17 @@ export async function commitSeriesEpisodeImport(options: {
     chapterId: result.chapterId,
     skipSync: true,
   });
+  options.onStep?.('reorder in chapter');
   // A hand-made target may hold undated chapters, which the date sort would push
   // behind the new episode; leave its order alone unless every chapter is dated.
   const targetChapters = (await db.books.get(result.bookId))?.chapters ?? [];
   if (!options.targetBookId || targetChapters.every((chapter) => chapter.sourceDate)) {
     await reorderChaptersChronologically(result.bookId, { skipSync: true });
   }
+  options.onStep?.('reorder chapters');
   await notifyMovedBookSentences(result.bookId, positionsBefore);
-  options.onStep?.('book + order');
-  await applySentenceAudioForPreview(result.bookId, options.preview);
-  options.onStep?.('store audio');
+  options.onStep?.('queue sync of moved rows');
+  await applySentenceAudioForPreview(result.bookId, options.preview, options.onStep);
 
   return { bookId: result.bookId, chapterId: result.chapterId };
 }
