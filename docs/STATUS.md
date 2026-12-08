@@ -616,6 +616,19 @@ suites; real-Postgres checks also run on relevant pull requests.
   sends the column only when true, so push works before the migration is applied.
   `diagnose:grammar-links` is a read-only dry run on a book's walked-through
   sentences. Not yet run through the real panel or against a live box run.
+- **Quick import autopilot (2026-12-08, local checks only):** an "Autopilot"
+  checkbox on the Quick import idle screen starts an `/assist-runs` run with
+  `autopilot: true` alongside the mining job. `scripts/assist-run.ts` then, box-side
+  (`src/lib/assistAutopilot.ts`): waits for download/transcription, runs the assistant
+  (default extras: targets + walkthroughs), parses the sentences and cuts every clip via
+  `/jobs/{id}/clip-batch`, holding the run at `running` until the clips exist
+  (`autopilot.stage` waiting/assistant/clipping/ready/failed). The phone reopens the job,
+  attaches to the finished run as before, drops sentences and saves. The clip batch now
+  caches clips by row content (`clip_batch.py`), so dropping sentences re-cuts nothing.
+  Limits: the local Dexie commit and clip download still run on the phone (measure with
+  "Last import took"); a mining-service restart does not auto-resume a run (re-open the
+  job to re-POST); a failed cut falls back to the page cutting clips. Not run live; needs
+  the mining service restarted. Fully server-side add-to-book is still not done.
 - **Quick import survives a sleeping phone (2026-11-26, local checks only):** after
   the review is confirmed the box cuts every sentence clip in a background,
   resumable batch (`POST/GET /jobs/{id}/clip-batch`, `clip_batch.py`, progress in

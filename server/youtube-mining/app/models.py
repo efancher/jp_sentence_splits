@@ -545,9 +545,15 @@ class AssistRunRequest(BaseModel):
     # Word-gloss mode (existing book): sentences ({id, japanese, words:[{expression, reading?, surface?}]})
     # still lacking glosses; one assistant call each. Replies come back in `extraReplies` keyed by id.
     glossSentences: list[dict] | None = None
+    # Unattended Quick import: the run script waits for the job's download/ASR
+    # to finish, reads the transcript from the job itself, runs the assistant,
+    # then cuts every sentence clip. Replaces `transcript`.
+    autopilot: bool = False
 
     @model_validator(mode="after")
     def _needs_input(self):
+        if self.autopilot:
+            return self
         if self.glossSentences is not None:
             if not self.glossSentences:
                 raise ValueError("glossSentences must not be empty")
@@ -578,6 +584,9 @@ class AssistRunStatusResponse(BaseModel):
     # What the assistant call in flight is doing, and a short newest-last activity log (see src/lib/assistRun.ts).
     live: dict | None = None
     log: list[dict] = Field(default_factory=list)
+    # Autopilot runs: where the unattended steps after the assistant stand
+    # ({stage: waiting|assistant|clipping|ready|failed, done, total, rows}).
+    autopilot: dict | None = None
     updatedAt: int = 0
 
 

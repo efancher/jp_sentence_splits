@@ -15,6 +15,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
+import { runAutopilot } from '../src/lib/assistAutopilot';
 import { runBookExtrasPipeline, type BookAssistRunSpec } from '../src/lib/bookAssistRun';
 import { runBookGlossPipeline, type BookGlossRunSpec } from '../src/lib/bookGlossRun';
 import {
@@ -44,7 +45,10 @@ process.on('SIGTERM', () => {
 
 function saveState(state: AssistRunState): void {
   const tmp = join(dir!, 'state.json.tmp');
-  writeFileSync(tmp, JSON.stringify(state));
+  // Autopilot: the assistant pipeline marks itself done before the clips are cut; the page must keep waiting.
+  const held =
+    state.status === 'done' && state.autopilot?.stage === 'assistant' ? { ...state, status: 'running' as const } : state;
+  writeFileSync(tmp, JSON.stringify(held));
   renameSync(tmp, join(dir!, 'state.json'));
 }
 
@@ -187,6 +191,34 @@ async function main(): Promise<void> {
         spec: { sentences: spec.sentences, selection: spec.selection, grammarPatterns: spec.grammarPatterns },
         state,
         run,
+        save: saveState,
+        isCancelled: () => cancelled,
+      });
+    } else if (spec.autopilot) {
+      const jobApi = `${API_BASE}/jobs/${basename(dir!)}`;
+      const json = async <T>(response: Response): Promise<T> => {
+        if (!response.ok) throw new Error(await readError(response));
+        return (await response.json()) as T;
+      };
+      await runAutopilot({
+        spec,
+        state,
+        api: {
+          getJob: async () => json(await fetch(jobApi)),
+          startClipBatch: async (rows) =>
+            json(
+              await fetch(`${jobApi}/clip-batch`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ rows, generateKana: true }),
+              }),
+            ),
+          getClipBatch: async () => json(await fetch(`${jobApi}/clip-batch`)),
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        },
+        runAssist: async (assistSpec) => {
+          await runAssistPipeline({ spec: assistSpec, state, run, save: saveState, isCancelled: () => cancelled });
+        },
         save: saveState,
         isCancelled: () => cancelled,
       });

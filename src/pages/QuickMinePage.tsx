@@ -77,6 +77,7 @@ const PODCAST_PAGE_SIZE = 30;
  * which wizard stage) a job has reached. */
 const ACTIVE_JOB_KEY = 'quickmine.activeJob';
 const ASSIST_BACKEND_KEY = 'quickmine.assistBackend';
+const AUTOPILOT_KEY = 'quickmine.autopilot';
 const TARGET_BOOK_KEY = 'quickmine.targetBook';
 const ASSIST_RUN_POLL_MS = 3000;
 const ASSIST_EXTRAS_KEY_PREFIX = 'quickmine.assistExtras.';
@@ -257,6 +258,16 @@ export function QuickMinePage() {
     return saved === 'claude' || saved === 'opencode' ? saved : 'auto';
   });
   const [assistConcurrency, setAssistConcurrency] = useState(readStoredConcurrency);
+  const [autopilot, setAutopilot] = useState(() => localStorage.getItem(AUTOPILOT_KEY) === '1');
+  // Jobs are started from callbacks that may hold older state; refs give them the current choices.
+  const autopilotRef = useRef(autopilot);
+  const promptOptionsRef = useRef(promptOptions);
+  const assistBackendRef = useRef(assistBackend);
+  const assistConcurrencyRef = useRef(assistConcurrency);
+  autopilotRef.current = autopilot;
+  promptOptionsRef.current = promptOptions;
+  assistBackendRef.current = assistBackend;
+  assistConcurrencyRef.current = assistConcurrency;
   const [assistProgress, setAssistProgress] = useState('');
   const [assistActivity, setAssistActivity] = useState<Pick<AssistRunStatus, 'status' | 'live' | 'log'> | null>(null);
   const [assistFailure, setAssistFailure] = useState('');
@@ -504,6 +515,16 @@ export function QuickMinePage() {
     episodeDate: string | null | undefined,
   ): void {
     const feedUrl = podcastFeedUrl.trim();
+    if (autopilotRef.current) {
+      // The box waits for the download itself, runs the assistant and cuts the clips; nothing here has to stay open.
+      void startAssistRun({
+        runId: id,
+        options: promptOptionsRef.current,
+        backend: assistBackendRef.current,
+        concurrency: assistConcurrencyRef.current,
+        autopilot: true,
+      }).catch(() => undefined);
+    }
     void beginMiningImport({
       sourceId: episodeUrl,
       sourceType,
@@ -1202,6 +1223,23 @@ export function QuickMinePage() {
                 {alreadyMined ? 'Mine again' : 'Start'}
               </button>
             </div>
+            <label className="row" style={{ gap: '0.4rem', alignItems: 'flex-start' }}>
+              <input
+                type="checkbox"
+                checked={autopilot}
+                onChange={(event) => {
+                  setAutopilot(event.target.checked);
+                  localStorage.setItem(AUTOPILOT_KEY, event.target.checked ? '1' : '0');
+                }}
+              />
+              <span>
+                Autopilot
+                <span className="muted" style={{ display: 'block', fontSize: '0.85rem' }}>
+                  The box downloads, runs the assistant (focus targets and walkthroughs as extras) and
+                  cuts every clip. You can close the app; come back to remove sentences and save.
+                </span>
+              </span>
+            </label>
             {alreadyMined ? (
               <div className="muted" style={{ color: 'var(--warning)', fontSize: '0.85rem' }}>
                 Already imported as “{alreadyMined.title}” on{' '}

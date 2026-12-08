@@ -32,6 +32,8 @@ export interface AssistRunSpec {
   backend?: AssistBackend;
   /** Assistant calls in flight at once (1–5; the box may cap it lower). Absent = 1. */
   concurrency?: number;
+  /** Unattended import: the box reads the transcript from the mining job once it is ready and cuts the clips afterwards. */
+  autopilot?: boolean;
 }
 
 /** "Sentences: 3 of 8 parts done, 2 running — codex" when calls overlap; the single-call wording otherwise. */
@@ -61,7 +63,18 @@ export interface AssistRunState {
   live?: AssistLive | null;
   /** Newest-last activity log: finished calls, failovers, rejected replies. */
   log?: AssistLogEntry[];
+  /** Autopilot runs only: the unattended steps around the assistant (see `assistAutopilot.ts`). */
+  autopilot?: AutopilotProgress | null;
   updatedAt: number;
+}
+
+export interface AutopilotProgress {
+  /** waiting = source still downloading/transcribing; ready = clips cut, review can start at once. */
+  stage: 'waiting' | 'assistant' | 'clipping' | 'ready' | 'failed';
+  done: number;
+  total: number;
+  /** Why clipping failed; the review page then cuts the clips itself as before. */
+  error?: string | null;
 }
 
 export interface AssistLive {

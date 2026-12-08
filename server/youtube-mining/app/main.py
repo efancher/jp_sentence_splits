@@ -212,6 +212,7 @@ def _assist_run_response(state: dict) -> AssistRunStatusResponse:
         bookSentences=state.get("bookSentences"),
         live=state.get("live"),
         log=state.get("log") or [],
+        autopilot=state.get("autopilot"),
         updatedAt=int(state.get("updatedAt") or 0),
     )
 

@@ -972,6 +972,16 @@ const assistRunSchema = z.object({
     .nullable()
     .optional(),
   log: z.array(z.object({ at: z.number(), text: z.string() })).default([]),
+  /** Autopilot runs: the unattended steps around the assistant (waiting → assistant → clipping → ready). */
+  autopilot: z
+    .object({
+      stage: z.enum(['waiting', 'assistant', 'clipping', 'ready', 'failed']),
+      done: z.number().default(0),
+      total: z.number().default(0),
+      error: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
   updatedAt: z.number().default(0),
 });
 
@@ -984,10 +994,13 @@ export type AssistRunStatus = z.infer<typeof assistRunSchema>;
  */
 export async function startAssistRun(input: {
   runId: string;
-  transcript: WizardTranscriptSeg[];
+  /** Omitted for an autopilot run: the box reads the transcript from the job once it is ready. */
+  transcript?: WizardTranscriptSeg[];
   options: CombinedPromptOptions;
   backend?: AssistBackend;
   concurrency?: number;
+  /** Run unattended: wait for the download, run the assistant, then cut every clip. */
+  autopilot?: boolean;
 }): Promise<AssistRunStatus> {
   const response = await miningFetch(`${API_BASE}/assist-runs`, {
     method: 'POST',
