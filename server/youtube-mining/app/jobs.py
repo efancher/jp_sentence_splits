@@ -370,6 +370,9 @@ def _run_job(job: Job, url: str) -> None:
     job.stage = "fetching"
     job.set_message("Queued — waiting for a free slot…")
     with _JOB_SLOTS:
+        # A job deleted while it waited must not take the slot (or download).
+        if _JOBS.get(job.id) is not job:
+            return
         _run_job_locked(job, url)
 
 

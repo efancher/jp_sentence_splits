@@ -653,6 +653,8 @@ def test_run_job_waits_for_a_free_slot(monkeypatch) -> None:
 
     monkeypatch.setattr(jobs, "_run_job_locked", fake_locked)
     fake_jobs = [jobs.Job(id=f"slot-{i}", dir=Path("."), url="u") for i in range(3)]
+    for job in fake_jobs:
+        monkeypatch.setitem(jobs._JOBS, job.id, job)
     threads = [threading.Thread(target=jobs._run_job, args=(job, "u")) for job in fake_jobs]
     for thread in threads:
         thread.start()
