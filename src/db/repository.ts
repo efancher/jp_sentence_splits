@@ -2714,6 +2714,24 @@ export async function reorderBookSentences(
     const leftovers = memberships
       .filter((item) => !usedRowIds.has(item.id))
       .sort((a, b) => a.position - b.position);
+    if (options.chapterId !== undefined) {
+      // Chapter-scoped: hand the chapter's rows the slots it already occupied,
+      // in the new order, and leave every other row exactly where it is. Moving
+      // the chapter to the front shifted (and rewrote) the whole book.
+      const slots = [...ordered, ...leftovers.filter(inScope)]
+        .map((row) => row.position)
+        .sort((a, b) => a - b);
+      const reordered = [...ordered, ...leftovers.filter(inScope)];
+      const slotOf = new Map(reordered.map((row, i) => [row.id, slots[i]] as const));
+      const updates = reordered.flatMap((row) => {
+        const position = slotOf.get(row.id)!;
+        return row.position === position ? [] : [{ ...row, position }];
+      });
+      if (updates.length) await db.bookSentences.bulkPut(updates);
+      const book = await db.books.get(bookId);
+      if (book) await db.books.put({ ...book, updatedAt: nowIso() });
+      return;
+    }
     const fullOrder = [...ordered, ...leftovers];
     // Only rows whose position actually changes: appending a chapter leaves
     // every earlier row where it was, and rewriting thousands of unchanged
