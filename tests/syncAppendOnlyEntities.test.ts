@@ -19,8 +19,10 @@ describe('APPEND_ONLY_ENTITIES', () => {
       new Set(policies.filter((m) => verbs.includes(m[2]!.toLowerCase())).map((m) => m[1]!));
     const updatable = withVerb(['update', 'all']);
     const dropped = new Set([...sql.matchAll(/drop table (?:if exists )?public\.(\w+)/gi)].map((m) => m[1]!));
+    // Cloud-only work queues are not part of the sync protocol, so they have no SyncEntity.
+    const cloudOnly = new Set(['assist_requests']);
     const insertOnly = [...withVerb(['insert', 'all'])]
-      .filter((table) => !updatable.has(table) && !dropped.has(table))
+      .filter((table) => !updatable.has(table) && !dropped.has(table) && !cloudOnly.has(table))
       .sort();
 
     expect(insertOnly).toEqual([...APPEND_ONLY_ENTITIES].sort());
