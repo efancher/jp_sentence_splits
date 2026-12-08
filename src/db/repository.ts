@@ -2715,11 +2715,13 @@ export async function reorderBookSentences(
       .filter((item) => !usedRowIds.has(item.id))
       .sort((a, b) => a.position - b.position);
     const fullOrder = [...ordered, ...leftovers];
-    const updates = fullOrder.map((row, index) => ({
-      ...row,
-      position: index,
-    }));
-    await db.bookSentences.bulkPut(updates);
+    // Only rows whose position actually changes: appending a chapter leaves
+    // every earlier row where it was, and rewriting thousands of unchanged
+    // rows took ~2 minutes on a phone (2026-12-08 timing line).
+    const updates = fullOrder.flatMap((row, index) =>
+      row.position === index ? [] : [{ ...row, position: index }],
+    );
+    if (updates.length) await db.bookSentences.bulkPut(updates);
     const book = await db.books.get(bookId);
     if (book) {
       await db.books.put({ ...book, updatedAt: nowIso() });
@@ -3119,9 +3121,13 @@ async function applyBookTranslationOverrides(
     const override = bookTranslationOverride(draftByKey.get(sentence.normalizedKey), sentence.translation);
     if (override) overrideBySentenceId.set(sentence.id, override);
   }
-  const memberships = await db.bookSentences.where('bookId').equals(bookId).toArray();
+  if (overrideBySentenceId.size === 0) return;
+  // Indexed lookup of just this import's memberships, not the whole book.
+  const memberships = await db.bookSentences
+    .where('[bookId+sentenceId]')
+    .anyOf([...overrideBySentenceId.keys()].map((id) => [bookId, id]))
+    .toArray();
   const changed = memberships
-    .filter((row) => overrideBySentenceId.has(row.sentenceId))
     .filter((row) => row.translation !== overrideBySentenceId.get(row.sentenceId))
     .map((row) => ({ ...row, translation: overrideBySentenceId.get(row.sentenceId) }));
   if (changed.length === 0) return;
