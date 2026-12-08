@@ -10,6 +10,15 @@ vi.mock('../src/sync/track', async (importOriginal) => {
     trackLocalMutation: async (input: { entity: string; recordId: string; operation: string }) => {
       tracked.push({ entity: input.entity, recordId: input.recordId, operation: input.operation });
     },
+    // notifySyncMany queues rows through this batched path.
+    trackLocalMutationsInTransaction: async (
+      items: { entity: string; recordId: string; operation?: string }[],
+    ) => {
+      for (const item of items) {
+        tracked.push({ entity: item.entity, recordId: item.recordId, operation: item.operation ?? 'upsert' });
+      }
+      return true;
+    },
   };
 });
 
