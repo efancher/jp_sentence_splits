@@ -685,7 +685,8 @@ export async function findWriteCheckCandidates(
   return picked.map((entry, index) => ({
     bookId: membershipBySentence.get(entry.sentenceId)!.bookId,
     sentenceId: entry.sentenceId,
-    preview: sentences[index]?.japanese.slice(0, 24) ?? '',
+    // The step title shows the English prompt, not the Japanese answer the learner is about to write.
+    preview: (sentences[index]?.translation || sentences[index]?.japanese || '').slice(0, 40),
     reason: writeCheckReason(entry),
     waiting: reachable.length,
     ...(entry.family ? { family: entry.family } : {}),
