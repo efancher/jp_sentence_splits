@@ -631,3 +631,31 @@ def test_asr_failure_without_captions_reports_clear_error(
     status = _wait_until_ready(client, create.json()["jobId"])
     assert status["status"] == "error"
     assert "no captions to fall back on" in status["error"]
+
+
+def test_run_job_waits_for_a_free_slot(monkeypatch) -> None:
+    import threading
+
+
+    monkeypatch.setattr(jobs, "_JOB_SLOTS", threading.BoundedSemaphore(1))
+    running = 0
+    peak = 0
+    lock = threading.Lock()
+
+    def fake_locked(job, url) -> None:
+        nonlocal running, peak
+        with lock:
+            running += 1
+            peak = max(peak, running)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+
+    monkeypatch.setattr(jobs, "_run_job_locked", fake_locked)
+    fake_jobs = [jobs.Job(id=f"slot-{i}", dir=Path("."), url="u") for i in range(3)]
+    threads = [threading.Thread(target=jobs._run_job, args=(job, "u")) for job in fake_jobs]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert peak == 1

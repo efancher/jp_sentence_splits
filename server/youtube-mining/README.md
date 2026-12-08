@@ -256,6 +256,8 @@ challenges using node` with no `n challenge solving failed` warning.
   `127.0.0.1:8003`).
 - `MINING_ALLOWED_ORIGINS` — comma-separated CORS allow-list (default
   covers the deployed GitHub Pages origin + local Vite dev).
+- `MINING_MAX_CONCURRENT_JOBS` — mining jobs (download, ASR, segment,
+  translate) running at once (default `2`); extra jobs wait as "Queued".
 - `MINING_JOBS_ROOT` — scratch directory for in-progress jobs (default
   `/tmp/youtube-mining-jobs`).
 - `MINING_JOB_TTL_SECONDS` / `MINING_JOB_HARD_TTL_SECONDS` /

@@ -230,7 +230,11 @@ ASSIST_TIMEOUT_SECONDS = int(os.environ.get("MINING_ASSIST_TIMEOUT_SECONDS", "60
 # Assistant CLI calls allowed at once, across every run. Each call is a node
 # process on an 8 GB box, so keep this low; runs asking for more are clamped.
 ASSIST_MAX_CONCURRENCY = max(1, int(os.environ.get("MINING_ASSIST_MAX_CONCURRENCY", "3")))
-ASSIST_MAX_PROMPT_CHARS = int(os.environ.get("MINING_ASSIST_MAX_PROMPT_CHARS", "200000"))
+# Mining jobs (download + ASR + segment + translate) allowed to run at once.
+# Extra jobs wait in the "fetching" state, so several episodes can be started
+# from the phone without exhausting the box's RAM.
+MAX_CONCURRENT_JOBS = max(1, int(os.environ.get("MINING_MAX_CONCURRENT_JOBS", "2")))
+ASSIST_MAX_PROMPT_CHARS =int(os.environ.get("MINING_ASSIST_MAX_PROMPT_CHARS", "200000"))
 
 # Optional ntfy topic URL for "Quick import is waiting for you" phone
 # notifications (assistant run finished/failed, mining job ready/failed).

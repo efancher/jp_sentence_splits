@@ -629,6 +629,12 @@ suites; real-Postgres checks also run on relevant pull requests.
   "Last import took"); a mining-service restart does not auto-resume a run (re-open the
   job to re-POST); a failed cut falls back to the page cutting clips. Not run live; needs
   the mining service restarted. Fully server-side add-to-book is still not done.
+  Follow-ups: the apply records per-step timing marks (write sentences, book + order,
+  store audio, each extras step) into "Last import took"; a "Start N in background"
+  button on the podcast selection starts every selected episode at once with autopilot
+  forced on, and the box runs at most `MINING_MAX_CONCURRENT_JOBS` (default 2) jobs at a
+  time (the rest show "Queued — waiting for a free slot…"). Open finished ones from the
+  "already in progress" list. Not run live.
 - **Quick import survives a sleeping phone (2026-11-26, local checks only):** after
   the review is confirmed the box cuts every sentence clip in a background,
   resumable batch (`POST/GET /jobs/{id}/clip-batch`, `clip_batch.py`, progress in

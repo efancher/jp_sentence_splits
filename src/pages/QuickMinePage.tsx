@@ -326,6 +326,7 @@ export function QuickMinePage() {
   );
 
   const [podcastSelected, setPodcastSelected] = useState<Set<string>>(new Set());
+  const [backgroundNotice, setBackgroundNotice] = useState('');
   const [queue, setQueue] = useState<QueuedEpisode[]>(() => readPersistedQueue()?.queue ?? []);
   const [queueTotal, setQueueTotal] = useState(() => readPersistedQueue()?.queueTotal ?? 0);
   const queueRef = useRef<QueuedEpisode[]>([]);
@@ -513,9 +514,10 @@ export function QuickMinePage() {
     title: string | undefined,
     sourceType: 'youtube' | 'podcast',
     episodeDate: string | null | undefined,
+    forceAutopilot = false,
   ): void {
     const feedUrl = podcastFeedUrl.trim();
-    if (autopilotRef.current) {
+    if (forceAutopilot || autopilotRef.current) {
       // The box waits for the download itself, runs the assistant and cuts the clips; nothing here has to stay open.
       void startAssistRun({
         runId: id,
@@ -706,6 +708,36 @@ export function QuickMinePage() {
     setQueueTotal(picked.length);
     setPodcastSelected(new Set());
     await handleStartPodcastEpisode(first);
+  }
+
+  /** Start every selected episode on the box at once (autopilot); open each from the resumable list when ready. */
+  async function handleStartSelectedInBackground() {
+    const picked = sortedPodcastEpisodes.filter((episode) => podcastSelected.has(episode.url));
+    if (picked.length === 0) return;
+    setError('');
+    setBackgroundNotice('');
+    setPodcastSelected(new Set());
+    let started = 0;
+    let lastError = '';
+    for (const episode of picked) {
+      try {
+        const id = await createMiningJob(episode.url, { title: episode.title, sourceType: 'podcast' });
+        trackMiningStart(id, episode.url, episode.title, 'podcast', episode.publishedAt ?? null, true);
+        started += 1;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'Failed to start mining job';
+      }
+    }
+    if (lastError) setError(`${started} of ${picked.length} started. ${lastError}`);
+    if (started > 0) {
+      setBackgroundNotice(
+        `Started ${started} episode${started === 1 ? '' : 's'} on the box. The service runs a couple at a time; open each from the “already in progress” list when it is ready (reload the page to refresh it).`,
+      );
+    }
+    void listMiningJobs().then(
+      (list) => setResumable(list.filter((job) => job.status !== 'error')),
+      () => undefined,
+    );
   }
 
   function toggleEpisodeSelected(url: string) {
@@ -1381,6 +1413,13 @@ export function QuickMinePage() {
                     </button>
                     <button
                       type="button"
+                      disabled={podcastSelected.size === 0}
+                      onClick={() => void handleStartSelectedInBackground()}
+                    >
+                      Start {podcastSelected.size || ''} in background
+                    </button>
+                    <button
+                      type="button"
                       className="primary"
                       disabled={podcastSelected.size === 0}
                       onClick={() => void handleStartSelectedEpisodes()}
@@ -1471,6 +1510,7 @@ export function QuickMinePage() {
             </button>
           </div>
         ) : null}
+        {backgroundNotice && stage === 'idle' ? <div className="muted">{backgroundNotice}</div> : null}
         {error ? <div style={{ color: 'var(--danger)' }}>{error}</div> : null}
       </section>
 

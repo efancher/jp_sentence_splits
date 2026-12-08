@@ -360,7 +360,20 @@ def _looks_human_captioned(cues: list[Cue]) -> bool:
     return len(cues) >= 5 and _terminal_punct_ratio(cues) >= 0.5
 
 
+_JOB_SLOTS = threading.BoundedSemaphore(config.MAX_CONCURRENT_JOBS)
+
+
 def _run_job(job: Job, url: str) -> None:
+    # Hold a slot for the whole pipeline; waiting jobs stay "fetching" so
+    # clients (and the autopilot) simply keep waiting for "ready".
+    job.status = "fetching"
+    job.stage = "fetching"
+    job.set_message("Queued — waiting for a free slot…")
+    with _JOB_SLOTS:
+        _run_job_locked(job, url)
+
+
+def _run_job_locked(job: Job, url: str) -> None:
     try:
         _fetch_transcript(job, url)
         # Auto-advance through segmentation + translation so the current
