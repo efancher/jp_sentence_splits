@@ -233,7 +233,7 @@ ASSIST_MAX_CONCURRENCY = max(1, int(os.environ.get("MINING_ASSIST_MAX_CONCURRENC
 # Mining jobs (download + ASR + segment + translate) allowed to run at once.
 # Extra jobs wait in the "fetching" state, so several episodes can be started
 # from the phone without exhausting the box's RAM.
-MAX_CONCURRENT_JOBS = max(1, int(os.environ.get("MINING_MAX_CONCURRENT_JOBS", "2")))
+MAX_CONCURRENT_JOBS = max(1, int(os.environ.get("MINING_MAX_CONCURRENT_JOBS", "1")))
 ASSIST_MAX_PROMPT_CHARS =int(os.environ.get("MINING_ASSIST_MAX_PROMPT_CHARS", "200000"))
 
 # Optional ntfy topic URL for "Quick import is waiting for you" phone

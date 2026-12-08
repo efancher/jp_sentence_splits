@@ -632,7 +632,7 @@ suites; real-Postgres checks also run on relevant pull requests.
   Follow-ups: the apply records per-step timing marks (write sentences, book + order,
   store audio, each extras step) into "Last import took"; a "Start N in background"
   button on the podcast selection starts every selected episode at once with autopilot
-  forced on, and the box runs at most `MINING_MAX_CONCURRENT_JOBS` (default 2) jobs at a
+  forced on, and the box runs at most `MINING_MAX_CONCURRENT_JOBS` (default 1, sequential) jobs at a
   time (the rest show "Queued — waiting for a free slot…"). Open finished ones from the
   "already in progress" list. Not run live.
 - **Quick import survives a sleeping phone (2026-11-26, local checks only):** after

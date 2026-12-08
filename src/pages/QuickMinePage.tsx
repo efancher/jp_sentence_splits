@@ -731,7 +731,7 @@ export function QuickMinePage() {
     if (lastError) setError(`${started} of ${picked.length} started. ${lastError}`);
     if (started > 0) {
       setBackgroundNotice(
-        `Started ${started} episode${started === 1 ? '' : 's'} on the box. The service runs a couple at a time; open each from the “already in progress” list when it is ready (reload the page to refresh it).`,
+        `Started ${started} episode${started === 1 ? '' : 's'} on the box. The box works through them one at a time; open each from the “already in progress” list when it is ready (reload the page to refresh it).`,
       );
     }
     void listMiningJobs().then(
