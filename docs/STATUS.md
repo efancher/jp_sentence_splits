@@ -633,8 +633,14 @@ suites; real-Postgres checks also run on relevant pull requests.
   store audio, each extras step) into "Last import took"; a "Start N in background"
   button on the podcast selection starts every selected episode at once with autopilot
   forced on, and the box runs at most `MINING_MAX_CONCURRENT_JOBS` (default 1, sequential) jobs at a
-  time (the rest show "Queued — waiting for a free slot…"). Open finished ones from the
-  "already in progress" list. Not run live.
+  time (the rest show "Queued — waiting for a free slot…"; a job deleted while queued no
+  longer takes a slot). Open finished ones from the "already in progress" list.
+  Phone apply speedups (2026-12-08, measured on the phone: ~10 min → ~2.5 min for a
+  large episode): chapter-scoped `reorderBookSentences` reuses the chapter's own
+  position slots instead of shifting/rewriting the whole book; translation overrides
+  look up this import's memberships by `[bookId+sentenceId]`; and bulk
+  `notifySyncMany` queues rows in serialized 200-row transactions (per-row
+  fire-and-forget tracking left a multi-minute IndexedDB backlog that stalled later steps).
 - **Quick import survives a sleeping phone (2026-11-26, local checks only):** after
   the review is confirmed the box cuts every sentence clip in a background,
   resumable batch (`POST/GET /jobs/{id}/clip-batch`, `clip_batch.py`, progress in
