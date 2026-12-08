@@ -558,6 +558,38 @@ def test_clip_batch_runs_in_background_and_is_idempotent(client: TestClient) -> 
     assert [s["sentenceId"] for s in again["sentences"]] == [s["sentenceId"] for s in sentences]
 
 
+def test_clip_batch_reuses_clips_when_rows_are_dropped(client: TestClient, monkeypatch) -> None:
+    create = client.post("/jobs", json={"url": "https://www.youtube.com/watch?v=vid12345678"})
+    job_id = create.json()["jobId"]
+    _wait_until_ready(client, job_id)
+    rows = [
+        {"japanese": "こんにちは。", "english": "Hello.", "startMs": 0, "endMs": 1000},
+        {"japanese": "元気ですか。", "startMs": 1000, "endMs": 2000},
+        {"japanese": "はい。", "startMs": 2000, "endMs": 3000},
+    ]
+    real = jobs._clip_range
+    calls = {"n": 0}
+
+    def counting(*args, **kwargs):
+        calls["n"] += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(jobs, "_clip_range", counting)
+    client.post(f"/jobs/{job_id}/clip-batch", json={"generateKana": False, "rows": rows})
+    first = _wait_clip_batch(client, job_id)
+    assert first["status"] == "done" and calls["n"] == 3
+
+    # The reviewer drops the middle sentence: a new row set, but nothing is re-cut.
+    kept = [rows[0], rows[2]]
+    client.post(f"/jobs/{job_id}/clip-batch", json={"generateKana": False, "rows": kept})
+    second = _wait_clip_batch(client, job_id)
+    assert second["status"] == "done" and calls["n"] == 3
+    assert [s["sentenceId"] for s in second["sentences"]] == [
+        first["sentences"][0]["sentenceId"],
+        first["sentences"][2]["sentenceId"],
+    ]
+
+
 def test_clip_batch_resumes_after_failure(client: TestClient, monkeypatch) -> None:
     create = client.post("/jobs", json={"url": "https://www.youtube.com/watch?v=vid12345678"})
     job_id = create.json()["jobId"]

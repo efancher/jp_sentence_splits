@@ -52,6 +52,52 @@ def _state_path(job: jobs.Job) -> Path:
     return jobs._checkpoint_dir(job.id) / "clip-batch.json"
 
 
+def _cache_path(job: jobs.Job) -> Path:
+    return jobs._checkpoint_dir(job.id) / "clip-cache.json"
+
+
+def _row_key(row, generate_kana: bool) -> str:
+    return json.dumps(
+        [generate_kana, row.japanese, row.english, row.startMs, row.endMs],
+        ensure_ascii=False,
+    )
+
+
+def _load_cache(job: jobs.Job) -> dict[str, ClipResponse]:
+    """Clips cut for earlier row sets of this job, by row content.
+
+    Dropping sentences after review changes the batch key, but the rows left
+    are unchanged, so their already-cut clips are reused instead of re-cut.
+    """
+    try:
+        raw = json.loads(_cache_path(job).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    cache: dict[str, ClipResponse] = {}
+    for key, value in raw.items():
+        try:
+            result = ClipResponse.model_validate(value)
+        except Exception:  # noqa: BLE001
+            continue
+        if (job.dir / "clips" / f"{result.sentenceId}.m4a").is_file():
+            cache[key] = result
+    return cache
+
+
+def _save_cache(job: jobs.Job, cache: dict[str, ClipResponse]) -> None:
+    try:
+        path = _cache_path(job)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(
+            json.dumps({k: v.model_dump() for k, v in cache.items()}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001 - the cache is an optimisation
+        logger.warning("Clip cache persist failed for job %s", job.id, exc_info=True)
+
+
 def _persist(job: jobs.Job, batch: _Batch) -> None:
     try:
         path = _state_path(job)
@@ -100,7 +146,14 @@ def _run(job: jobs.Job, batch: _Batch, req: CommitJobRequest) -> None:
     try:
         jobs._ensure_source_audio(job)
         media_ms = clip.probe_duration_ms(job.source_audio_path)
+        cache = _load_cache(job)
         for row in req.rows[len(batch.results) :]:
+            row_key = _row_key(row, req.generateKana)
+            cached = cache.get(row_key)
+            if cached is not None and _register(job, cached):
+                batch.results.append(cached)
+                _persist(job, batch)
+                continue
             clip_req = ClipRequest(
                 japanese=row.japanese,
                 english=row.english,
@@ -112,6 +165,8 @@ def _run(job: jobs.Job, batch: _Batch, req: CommitJobRequest) -> None:
                 job, clip_req, row.startMs, row.endMs, media_duration_ms=media_ms
             )
             batch.results.append(result)
+            cache[row_key] = result
+            _save_cache(job, cache)
             job.touch()
             _persist(job, batch)
         batch.status = "done"
