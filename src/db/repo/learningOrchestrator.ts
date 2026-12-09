@@ -205,6 +205,7 @@ import {
   listSentenceGrammarForPattern,
   chunkChainPlannedForSentence,
   alignmentCachedForSentence,
+  hydrateAlignmentsForSentences,
   getActiveMarkedWords,
   suggestPhraseShadowForSentence,
 } from './grammarPatterns';
@@ -2426,6 +2427,10 @@ async function gatherSessionPlannerInput(
     .slice(0, SHADOW_CANDIDATE_LIMIT);
   // A phrase step becomes a chunk chain when the clip's cached alignment plans one (the reader starts it on
   // open); otherwise it names its suggested phrase (the weakest word's span) when the alignment is cached.
+  // Alignments the box backfill stored in Supabase are pulled into the local cache first, so they count as cached below.
+  if (shadowCandidatesTrimmed.some((candidate) => candidate.phrase)) {
+    await hydrateAlignmentsForSentences(shadowCandidatesTrimmed.filter((candidate) => candidate.phrase).map((candidate) => candidate.sentenceId)).catch(() => 0);
+  }
   const shadowCandidates = await Promise.all(
     shadowCandidatesTrimmed.map(async (candidate) => {
       if (!candidate.phrase) return candidate;

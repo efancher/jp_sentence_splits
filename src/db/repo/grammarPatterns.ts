@@ -8,6 +8,8 @@
 // ---------------------------------------------------------------------------
 
 import { pickSentenceAudio } from '../../lib/bookScoped';
+import { alignmentMatchesAudio, blobDurationSeconds } from '../../lib/alignmentCache';
+import { saveReferenceAlignment } from './alignmentCaches';
 import type {
   Book,
   ClauseQuestionFeedback,
@@ -962,6 +964,40 @@ export async function alignmentCachedForSentence(sentenceId: string): Promise<bo
   const audio = pickSentenceAudio(await db.sentenceAudio.where('sentenceId').equals(sentenceId).toArray());
   if (!audio || audio.durationMs <= 0) return true; // no clip: nothing will ever resolve, keep the plain phrase wording
   return Boolean(await db.referenceAlignments.get(audio.id));
+}
+
+/**
+ * Copies synced `reference_alignment` rows (the box backfill's output) into this device's local cache for the
+ * given sentences' first clips, so the planner can tell a chain from a phrase before the clip is ever opened.
+ * Best effort and time-boxed: offline, unconfigured or slow Supabase just leaves those clips unresolved. Clips
+ * re-cut since they were aligned (duration mismatch) are skipped, as `loadOrComputeAlignment` would.
+ */
+export async function hydrateAlignmentsForSentences(sentenceIds: readonly string[], timeoutMs = 4000): Promise<number> {
+  const db = getDb();
+  const clips = new Map<string, Blob>();
+  for (const sentenceId of new Set(sentenceIds)) {
+    const audio = pickSentenceAudio(await db.sentenceAudio.where('sentenceId').equals(sentenceId).toArray());
+    if (!audio || audio.durationMs <= 0 || (await db.referenceAlignments.get(audio.id))) continue;
+    clips.set(audio.id, audio.blob);
+  }
+  if (clips.size === 0) return 0;
+  try {
+    const { fetchRemoteAlignments } = await import('../../sync/alignmentRemote');
+    const found = await Promise.race([
+      fetchRemoteAlignments([...clips.keys()]),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    if (!found) return 0;
+    let saved = 0;
+    for (const [id, result] of found) {
+      if (!alignmentMatchesAudio(result, await blobDurationSeconds(clips.get(id)!))) continue;
+      await saveReferenceAlignment(id, result);
+      saved += 1;
+    }
+    return saved;
+  } catch {
+    return 0;
+  }
 }
 
 export async function logGlossDecision(
