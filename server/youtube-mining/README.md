@@ -115,6 +115,21 @@ systemctl --user daemon-reload
 systemctl --user enable --now assist-queue-worker.timer
 ```
 
+### Reference-alignment backfill timer
+
+Aligns reference clips that have no current-version `reference_alignment` row
+(new imports included), 60 clips per run (~9 min, `Nice=10`), then waits 10
+minutes. The planner reads these rows to tell a chunk chain from a single
+phrase. It runs `scripts/backfill-reference-alignment.ts --apply` (idempotent;
+credentials come from the repo `.env`) against the local aligner:
+
+```bash
+cp deploy/alignment-backfill.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now alignment-backfill.timer
+systemctl --user start alignment-backfill.service   # first run; later ones follow the timer
+```
+
 ### YouTube's bot-check (cloud/datacenter IPs)
 
 YouTube blocks yt-dlp requests from most cloud/datacenter IPs (this box

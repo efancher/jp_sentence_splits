@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep reference-clip alignments filled in (picks up new imports too)
+
+[Timer]
+OnBootSec=10min
+# Counted from when the previous run finishes, so batches never overlap.
+OnUnitInactiveSec=10min
+Persistent=false
+
+[Install]
+WantedBy=timers.target
