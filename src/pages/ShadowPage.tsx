@@ -15,6 +15,7 @@ import { PhraseShadowRating } from '../components/PhraseShadowRating';
 import { ZoomedRangeEditor } from '../components/ZoomedRangeEditor';
 import { ALIGNMENT_VERSION } from '../lib/analysisApi';
 import { isPhraseRange, phraseCharRange } from '../lib/phraseShadow';
+import { planChunkChain } from '../lib/chunkChain';
 import { AttemptPitchGrid } from '../components/AttemptPitchGrid';
 import { attemptsNeedingPhraseSnapshot, backfillPhraseSnapshots } from '../lib/backfillPhraseSnapshots';
 import { ChapterReader } from '../components/ChapterReader';
@@ -511,10 +512,6 @@ export function ShadowWorkspace({
    */
   const [mode, setMode] = useState<ShadowMode>(focusSurface ? 'phrase' : 'sentence');
   const modePickedRef = useRef(false);
-  useEffect(() => {
-    if (modePickedRef.current || focusSurface || sentenceShadowingPaused !== true) return;
-    setMode(fromSessionStep ? 'chain' : 'phrase');
-  }, [focusSurface, fromSessionStep, sentenceShadowingPaused]);
   function selectMode(next: ShadowMode) {
     if (next === mode) return;
     modePickedRef.current = true;
@@ -539,6 +536,16 @@ export function ShadowWorkspace({
     [suggestionAudioId],
   );
   const alignmentComputedAt = referenceAlignment?.computedAt ?? null;
+  const sentenceForChain = data?.sentence;
+  // Once the clip's alignment is cached, a sentence that can't plan a chain opens as a single phrase instead.
+  const chainPlannable = useMemo(
+    () => (sentenceForChain && referenceAlignment ? !planChunkChain(sentenceForChain, referenceAlignment.result.words).rejection : null),
+    [sentenceForChain, referenceAlignment],
+  );
+  useEffect(() => {
+    if (modePickedRef.current || focusSurface || sentenceShadowingPaused !== true) return;
+    setMode(fromSessionStep && chainPlannable !== false ? 'chain' : 'phrase');
+  }, [focusSurface, fromSessionStep, sentenceShadowingPaused, chainPlannable]);
   /** The phrase being shadowed (the marked span), shown highlighted in the sentence and the H/L strip. */
   const highlightRange = phraseRange && isPhraseRange(phraseRange, suggestionDurationMs) ? phraseRange : null;
   const highlightStartMs = highlightRange?.startMs;

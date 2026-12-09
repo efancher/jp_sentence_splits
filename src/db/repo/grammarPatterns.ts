@@ -956,6 +956,14 @@ export async function chunkChainPlannedForSentence(sentenceId: string): Promise<
   return alignment ? !planChunkChain(sentence, alignment.result.words).rejection : false;
 }
 
+/** Whether a sentence's first reference clip has a cached alignment (so a chain/phrase plan can be judged). Read-only. */
+export async function alignmentCachedForSentence(sentenceId: string): Promise<boolean> {
+  const db = getDb();
+  const audio = pickSentenceAudio(await db.sentenceAudio.where('sentenceId').equals(sentenceId).toArray());
+  if (!audio || audio.durationMs <= 0) return true; // no clip: nothing will ever resolve, keep the plain phrase wording
+  return Boolean(await db.referenceAlignments.get(audio.id));
+}
+
 export async function logGlossDecision(
   decision: Omit<GlossDecision, 'id' | 'timestamp'> & { id?: string; timestamp?: string },
 ): Promise<GlossDecision> {

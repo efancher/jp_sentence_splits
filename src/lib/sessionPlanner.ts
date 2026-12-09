@@ -458,6 +458,8 @@ export interface ShadowCandidate {
   phraseText?: string;
   /** A phrase shadow whose cached alignment plans a chunk chain: the step builds the sentence up from its end. */
   chunkChain?: boolean;
+  /** No alignment is cached yet, so whether this becomes a chunk chain or a single phrase is only known once the clip opens. */
+  modeUnresolved?: boolean;
 }
 
 /**
@@ -914,6 +916,8 @@ function buildShadowSteps(
       label: candidate.phrase
         ? candidate.chunkChain
           ? `Chunk chain: ${candidate.label}`
+          : candidate.modeUnresolved
+            ? `Chain or phrase shadow: ${candidate.label}`
           : candidate.phraseText
             ? `Shadow a phrase: ${candidate.phraseText}`
             : `Shadow a phrase from: ${candidate.label}`
@@ -922,7 +926,9 @@ function buildShadowSteps(
       reason: candidate.phrase
         ? candidate.chunkChain
           ? `${candidate.reason} — build it up from the end, one phrase at a time, rating each step`
-          : `${candidate.reason} — ${candidate.phraseText ? 'use the suggested phrase' : 'mark a phrase'}, shadow it, then rate it`
+          : candidate.modeUnresolved
+            ? `${candidate.reason} — builds the sentence up phrase by phrase when the clip allows it, otherwise mark a phrase, shadow it, then rate it`
+            : `${candidate.reason} — ${candidate.phraseText ? 'use the suggested phrase' : 'mark a phrase'}, shadow it, then rate it`
         : candidate.reason,
       status: 'pending',
       ...(candidate.phrase ? { phrase: true } : {}),

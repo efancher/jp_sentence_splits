@@ -204,6 +204,7 @@ import { listSentenceLearningEvents } from './sentenceLearningEvents';
 import {
   listSentenceGrammarForPattern,
   chunkChainPlannedForSentence,
+  alignmentCachedForSentence,
   getActiveMarkedWords,
   suggestPhraseShadowForSentence,
 } from './grammarPatterns';
@@ -2429,6 +2430,8 @@ async function gatherSessionPlannerInput(
     shadowCandidatesTrimmed.map(async (candidate) => {
       if (!candidate.phrase) return candidate;
       if (await chunkChainPlannedForSentence(candidate.sentenceId).catch(() => false)) return { ...candidate, chunkChain: true };
+      // No cached alignment: neither a chain nor a phrase can be told apart yet, so say so rather than guess "phrase".
+      if (!(await alignmentCachedForSentence(candidate.sentenceId).catch(() => true))) return { ...candidate, modeUnresolved: true };
       const suggestion = await suggestPhraseShadowForSentence(candidate.sentenceId).catch(() => null);
       return suggestion?.text ? { ...candidate, phraseText: suggestion.text } : candidate;
     }),

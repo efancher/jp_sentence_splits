@@ -241,12 +241,14 @@ describe('buildRecommendedSession', () => {
     const shadowCandidates: ShadowCandidate[] = [
       { sentenceId: 'chain', bookId: 'book_1', label: 'Chain sentence', reason: 'Ready', phrase: true, chunkChain: true, phraseText: '会社に' },
       { sentenceId: 'single', bookId: 'book_1', label: 'Short sentence', reason: 'Ready', phrase: true, phraseText: '雨です' },
+      { sentenceId: 'unknown', bookId: 'book_1', label: 'Uncached sentence', reason: 'Ready', phrase: true, modeUnresolved: true },
     ];
     const steps = buildRecommendedSession(emptyPlannerInput({ recentActivity, shadowCandidates, totalMinutes: 60 })).steps.filter(
       (step) => step.targetKind === 'shadow',
     );
     expect(steps.find((step) => step.sentenceId === 'chain')?.label).toBe('Chunk chain: Chain sentence');
     expect(steps.find((step) => step.sentenceId === 'single')?.label).toBe('Shadow a phrase: 雨です');
+    expect(steps.find((step) => step.sentenceId === 'unknown')?.label).toBe('Chain or phrase shadow: Uncached sentence');
   });
 
   it('a chunk chain step is costed above a whole-sentence shadow', () => {
