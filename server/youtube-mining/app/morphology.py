@@ -18,6 +18,7 @@ from app.readings import (
     ki_ni_iru_override,
     mae_override,
     nani_override,
+    wa_counter_override,
     wagashi_override,
 )
 
@@ -120,6 +121,7 @@ def tokenize_japanese(text: str) -> list[MorphemeToken]:
         prev_surface = words[i - 1].surface if i > 0 else ""
         reading = ichigo_override(surface, prev_surface, next_surface) or reading
         reading = wagashi_override(surface, prev_surface) or reading
+        reading = wa_counter_override(surface, prev_surface) or reading
         reading = (
             ki_ni_iru_override(
                 surface, reading, prev_surface, words[i - 2].surface if i > 1 else ""

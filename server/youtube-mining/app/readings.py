@@ -94,6 +94,18 @@ def wagashi_override(surface: str, prev_surface: str) -> Optional[str]:
     return None
 
 
+_NUMERAL_RE = re.compile(r"^第?[0-9０-９〇一二三四五六七八九十百千万]+$")
+
+
+def wa_counter_override(surface: str, prev_surface: str) -> Optional[str]:
+    """unidic-lite reads 話 as はなし after Arabic digits (第35話) or the fused
+    第一 token, but the episode/story counter is わ (だいさんじゅうごわ). Only a
+    bare 話 right after a numeral is rewritten; 昔話 / この話 / 話す are untouched."""
+    if surface == "話" and _NUMERAL_RE.match(prev_surface):
+        return "わ"
+    return None
+
+
 _MAE_PREV_POS = ("連体詞", "数詞", "接尾辞")
 
 
@@ -151,6 +163,7 @@ def generate_reading(text: str) -> Optional[str]:
             nani_override(surface, next_surface)
             or ichigo_override(surface, prev_surface, next_surface)
             or wagashi_override(surface, prev_surface)
+            or wa_counter_override(surface, prev_surface)
             or mae_override(surface, prev_pos, next_surface)
             or ki_ni_iru_override(
                 surface, kata2hira(kana) if kana else "", prev_surface, prev2_surface

@@ -192,3 +192,22 @@ def test_tokenize_reads_ki_ni_iru_as_iru() -> None:
     assert reading_of("気に入らない。", "入ら") == "いら"
     assert "おきにいり" in (generate_reading("私のお気に入りの映画。") or "")
     assert reading_of("部屋に入ります。", "入り") == "はいり"
+
+
+def test_tokenize_reads_wa_counter_after_numeral() -> None:
+    """unidic-lite reads 話 as はなし after Arabic digits / fused 第一; the
+    episode counter is わ (wa_counter_override). Plain 話 uses are untouched."""
+    if not reading_engine_available():
+        return
+    from app.morphology import tokenize_japanese
+    from app.readings import generate_reading
+
+    def reading_of(sentence: str, surface: str) -> str:
+        return next(t.reading for t in tokenize_japanese(sentence) if t.surface == surface)
+
+    assert reading_of("第35話も聞いてみてください。", "話") == "わ"
+    assert reading_of("第一話を見た。", "話") == "わ"
+    assert reading_of("第三十五話も聞いて", "話") == "わ"
+    assert "だいさんじゅうごわ" in (generate_reading("第三十五話も聞いて") or "")
+    assert reading_of("この話は面白い。", "話") == "はなし"
+    assert reading_of("昔話を聞く。", "昔話") == "むかしばなし"
