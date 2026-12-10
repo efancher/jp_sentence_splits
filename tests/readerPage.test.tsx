@@ -98,6 +98,7 @@ function renderReaderPage(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="books/:bookId/read" element={<ReaderPage />} />
+          <Route path="books/:bookId/write/:sentenceId" element={<ReaderPage />} />
         </Routes>
       </MemoryRouter>,
     ),
@@ -220,6 +221,26 @@ describe('ReaderPage (always-available chapter read-along)', () => {
     expect(screen.queryByRole('region', { name: 'Sentence walkthrough' })).not.toBeInTheDocument();
     expect(await getDb().studyItems.count()).toBe(0);
     expect(await getDb().reviews.count()).toBe(0);
+  });
+
+  it('hides the sentence\'s Japanese above the Write check and brings it back afterwards', async () => {
+    await seedBook();
+    const now = new Date().toISOString();
+    await getDb().sentenceExtras.put({
+      id: 'sent-1',
+      productionPrep: { prompt: 'I read a book.', context: {}, hints: [{ japanese: '本', meaning: 'book' }], version: 2 },
+      createdAt: now,
+      updatedAt: now,
+    });
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn(); // the planner route scrolls the row into view
+    renderReaderPage('/books/book-1/write/sent-1');
+
+    await screen.findByText('I read a book.');
+    expect(screen.queryByText('本を読みます。')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Back to the walkthrough' }));
+    expect(await screen.findByText('本を読みます。')).toBeInTheDocument();
   });
 
   it('validates a pasted preparation reply, lets the learner dismiss a target, and feeds the walkthrough', async () => {

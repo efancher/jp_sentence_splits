@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { FuriganaText } from '../lib/furigana';
 import { glossesFromWords } from '../lib/chunkGlosses';
@@ -136,6 +136,7 @@ export function SentenceWalkthrough({
   productionPrep,
   productionGrammar,
   startProducing = false,
+  onProducingChange,
   importTarget,
   events = [],
   onEvent,
@@ -170,6 +171,8 @@ export function SentenceWalkthrough({
   productionGrammar?: import('../lib/productionAttempt').GrammarHintPattern[];
   /** Open straight on the Write card (the planner's Write check step). */
   startProducing?: boolean;
+  /** Tells the host when the Write check is open, so it can hide the Japanese it would otherwise print above the card. */
+  onProducingChange?: (producing: boolean) => void;
   /** Where to save a contextual walkthrough for this sentence (enables the "add one" panel on older sentences). */
   importTarget?: { bookId: string; chapterId: string };
   /** Earlier lesson events for this book, to show what has been practised/compared. */
@@ -229,6 +232,13 @@ export function SentenceWalkthrough({
   const [gistAnswer, setGistAnswer] = useState('');
   const [expressing, setExpressing] = useState(false);
   const [producing, setProducing] = useState(startProducing);
+  const producingChangeRef = useRef(onProducingChange);
+  producingChangeRef.current = onProducingChange;
+  const producingActive = producing && Boolean(productionPrep);
+  useEffect(() => {
+    producingChangeRef.current?.(producingActive);
+    return () => producingChangeRef.current?.(false);
+  }, [producingActive]);
   const [preset, setPresetState] = useState<SupportPreset>(readPreset);
   const [askedFor, setAskedFor] = useState<{ role: Set<number>; gloss: Set<number>; why: Set<number> }>({ role: new Set(), gloss: new Set(), why: new Set() });
   const setPreset = (value: SupportPreset) => {

@@ -137,6 +137,8 @@ export function ReaderPage() {
     () => new Set(),
   );
   const [walkthroughId, setWalkthroughId] = useState<string>();
+  /** Sentence whose Write check is open; its Japanese and word help stay hidden meanwhile. */
+  const [writeCheckId, setWriteCheckId] = useState<string>();
   const walkthroughProductionPrep = useLiveQuery(
     async () => (walkthroughId ? (await getDb().sentenceExtras.get(walkthroughId))?.productionPrep : undefined),
     [walkthroughId],
@@ -1326,11 +1328,13 @@ export function ReaderPage() {
                     if (readerTool?.kind === 'reading' && readerTool.sentenceId === row.sentence.id) {
                       return <ReadingCheckLine tile={readerTool.tile} />;
                     }
+                    // The Write check asks for this Japanese from memory, so the line stays out of sight until it is done.
+                    if (writeCheckId === row.sentence.id) return null;
                     const dictating = readerTool?.kind === 'dictate' && readerTool.sentenceId === row.sentence.id;
                     const tile = dictating ? buildTileDictation(row.sentence, readerTool.tile) : null;
                     return tile ? <DictationBlankLine tile={tile} /> : sentenceLine(row.sentence, isActive, audio);
                   })()}
-                  {evidenceHint(row.sentence)}
+                  {writeCheckId === row.sentence.id ? null : evidenceHint(row.sentence)}
                   {walkthroughId === row.sentence.id ? null : wordFeedbackPanel(row.sentence)}
                   {walkthroughId === row.sentence.id ? null : patternFeedbackPanel(row.sentence)}
                   {(() => {
@@ -1542,6 +1546,8 @@ export function ReaderPage() {
                   })()}
                   {(() => {
                     // A word check asks for a meaning the word help and translation would otherwise print right under it; Ear Tiles' word help would list the tiles.
+                    // The Write check's own hint ladder decides which words show.
+                    if (writeCheckId === row.sentence.id) return null;
                     if (((!answeredVisits.has(readerTool?.visitId ?? '') && (readerTool?.kind === 'meaning' || readerTool?.kind === 'grammar')) || readerTool?.kind === 'tiles' || (readerTool?.kind === 'recall' && !readerTool.revealed)) && readerTool.sentenceId === row.sentence.id) return null;
                     const help = sentenceWordHelp(row.sentence.vocabularySuggestions, data.knownExpressions, data.savedMeanings);
                     const override = wordHelpOverride.get(row.sentence.id);
@@ -1611,6 +1617,7 @@ export function ReaderPage() {
                   })()}
                   <div className="row" style={{ gap: '0.5rem' }}>
                     {(() => {
+                      if (writeCheckId === row.sentence.id) return null; // the card already shows the English prompt
                       const help = sentenceWordHelp(row.sentence.vocabularySuggestions, data.knownExpressions, data.savedMeanings);
                       // Mostly-unknown sentences show their translation by default; the toggle flips the default either way.
                       const mostlyUnknown = help.total > 0 && help.unknownCount * 2 > help.total;
@@ -1700,6 +1707,7 @@ export function ReaderPage() {
                       contextWalkthrough={data.contextWalkthroughs[row.sentence.id]}
                       productionPrep={walkthroughProductionPrep}
                       startProducing={isWriteRoute}
+                      onProducingChange={(producing) => setWriteCheckId((current) => (producing ? row.sentence.id : current === row.sentence.id ? undefined : current))}
                       productionGrammar={(data.patternsBySentence.get(row.sentence.id) ?? []).map((item) => ({ name: item.name, template: item.structuralTemplate || undefined }))}
                       importTarget={row.membership.chapterId ? { bookId, chapterId: row.membership.chapterId } : undefined}
                       events={lessonEvents ?? []}
