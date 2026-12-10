@@ -119,8 +119,12 @@ export function HomePage() {
   const [addingMinutes, setAddingMinutes] = useState<number | null>(null);
   // Read the tables the planner scans in the background, so the first "add time" tap finds them ready.
   useEffect(() => {
-    const timer = window.setTimeout(() => void warmPlannerReads(), 1500);
-    return () => window.clearTimeout(timer);
+    const signal = { cancelled: false };
+    const timer = window.setTimeout(() => void warmPlannerReads(signal), 1500);
+    return () => {
+      signal.cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, []);
   // Temporary diagnostic: per-step planner timings, shown on-screen because a phone has no console.
   const [plannerTiming, setPlannerTiming] = useState('');

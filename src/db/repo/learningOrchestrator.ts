@@ -2233,17 +2233,25 @@ const PHRASE_SHADOW_STRUGGLE_DAYS = 30;
  * Reads the tables the planner scans into the cross-tap cache, one after another, so the first "add
  * time" tap after opening the app finds them ready. Safe to call repeatedly; failures are ignored.
  */
-export async function warmPlannerReads(): Promise<void> {
+export async function warmPlannerReads(signal?: { cancelled: boolean }): Promise<void> {
   beginPlannerWarming();
   try {
-    await readAllBookSentencesForPass();
-    await readAllLearningEventsForPass();
-    await readAllSentenceVocabularyForPass();
-    await loadSuspendedBookIndex();
-    await allAudioSentenceIds();
-    await readSentenceStudyItemsForPass();
-    await loadWordReadingStrengths(PLANNER_STRENGTH_CACHE_MS);
-    await reviewsForStudyItems(Array.from({ length: ANY_OF_SCAN_THRESHOLD + 1 }, (_, i) => `warm-${i}`));
+    // Each step is a whole-table read that holds IndexedDB's queue on a phone. Stop between steps once the
+    // learner has left Home, so a Reader opened right after launch isn't stuck behind the rest of the warm-up.
+    const steps: Array<() => Promise<unknown>> = [
+      readAllBookSentencesForPass,
+      readAllLearningEventsForPass,
+      readAllSentenceVocabularyForPass,
+      loadSuspendedBookIndex,
+      allAudioSentenceIds,
+      readSentenceStudyItemsForPass,
+      () => loadWordReadingStrengths(PLANNER_STRENGTH_CACHE_MS),
+      () => reviewsForStudyItems(Array.from({ length: ANY_OF_SCAN_THRESHOLD + 1 }, (_, i) => `warm-${i}`)),
+    ];
+    for (const step of steps) {
+      if (signal?.cancelled) break;
+      await step();
+    }
   } catch {
     // Warming is best effort; the planner reads what it needs itself.
   } finally {
