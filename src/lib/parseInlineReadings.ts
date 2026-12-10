@@ -9,6 +9,7 @@ export interface RubySegment {
 // is the whole run.
 const KANJI_RE = /[々〇㐀-鿿豈-﫿々〆〤ヶ]/;
 const DIGIT_RE = /[0-9０-９]/;
+const KANA_ONLY_RE = /^[ぁ-ゖァ-ヺー]+$/;
 
 /**
  * Where the ruby base starts inside `run` (the maximal non-space, non-bracket
@@ -89,10 +90,18 @@ export function parseInlineReadings(input: string): RubySegment[] {
     if (rubyStart > lastIndex) {
       segments.push({ kind: 'text', base: text.slice(lastIndex, rubyStart) });
     }
+    // Older imports stored the whole word's reading on a kana-led token (ほうじ茶[ほうじちゃ]); the leading
+    // kana is already text here, so drop it from the reading rather than showing it twice.
+    const lead = run.slice(0, baseOffset);
+    const rawReading = match[2] ?? '';
+    const reading =
+      lead && KANA_ONLY_RE.test(lead) && rawReading.startsWith(lead) && rawReading.length > lead.length
+        ? rawReading.slice(lead.length)
+        : rawReading;
     segments.push({
       kind: 'ruby',
       base: run.slice(baseOffset),
-      reading: match[2] ?? '',
+      reading,
     });
     lastIndex = matchEnd;
   }

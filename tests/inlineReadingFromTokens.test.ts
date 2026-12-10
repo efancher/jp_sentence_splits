@@ -27,6 +27,12 @@ describe('inlineReadingFromTokens', () => {
     expect(inlineReadingFromTokens(jp, tokens)).toBe('映画[えいが]を見[み]た');
   });
 
+  it('keeps leading kana of a token outside the brackets', () => {
+    const jp = 'ほうじ茶は';
+    const tokens = [tok('ほうじ茶', 0, 'ほうじちゃ'), tok('は', 4, 'は')];
+    expect(inlineReadingFromTokens(jp, tokens)).toBe('ほうじ茶[ちゃ]は');
+  });
+
   it('reproduces punctuation and spacing the tokenizer skipped', () => {
     const jp = 'さすがです。 水希。';
     const tokens = [

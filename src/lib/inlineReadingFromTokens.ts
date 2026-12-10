@@ -64,7 +64,15 @@ export function inlineReadingFromTokens(
     out += japanese.slice(cursor, token.start);
     const reading = token.reading?.trim() ?? '';
     if (reading && reading !== token.surface && KANJI_RE.test(token.surface)) {
-      out += `${token.surface}[${reading}]`;
+      // Leading kana (ほうじ茶, お先) stays outside the brackets, like the ruby parser expects: the reading
+      // covers the kanji run only, so ほうじ茶[ほうじちゃ] would show ほうじ twice.
+      const lead = Array.from(token.surface).findIndex((char) => KANJI_RE.test(char));
+      const prefix = token.surface.slice(0, lead);
+      if (prefix && reading.startsWith(prefix) && reading.length > prefix.length) {
+        out += `${prefix}${token.surface.slice(prefix.length)}[${reading.slice(prefix.length)}]`;
+      } else {
+        out += `${token.surface}[${reading}]`;
+      }
     } else {
       out += token.surface;
     }

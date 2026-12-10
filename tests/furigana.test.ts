@@ -71,6 +71,15 @@ describe('parseInlineReadings', () => {
     ]);
   });
 
+  it('drops leading kana from a whole-word reading stored on a kana-led token', () => {
+    // Older imports wrote ほうじ茶[ほうじちゃ]; ほうじ is already text, so the ruby must be ちゃ.
+    expect(parseInlineReadings('ほうじ茶[ほうじちゃ]は')).toEqual([
+      { kind: 'text', base: 'ほうじ' },
+      { kind: 'ruby', base: '茶', reading: 'ちゃ' },
+      { kind: 'text', base: 'は' },
+    ]);
+  });
+
   it('only pulls a leading digit run into the base when a kanji follows it', () => {
     // "1つ下" — "1つ" is its own word, the reading sits on 下 alone.
     expect(parseInlineReadings('1つ下[した]だから')).toEqual([
