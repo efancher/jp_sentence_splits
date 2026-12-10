@@ -83,6 +83,7 @@ const MAX_DEFERRED_PULL_EVENTS = 2000;
 const DEFERRED_FETCH_CHUNK = 200;
 /** Ids per `.in(idCol, …)` request when fetching a pulled page's rows. */
 const PULL_FETCH_CHUNK = 100;
+const PULL_FETCH_CONCURRENCY = 4;
 
 let syncInFlight: Promise<void> | null = null;
 
@@ -1836,6 +1837,7 @@ export async function applyRemoteEventsBatch(
 
   // Network first, writes after: an IndexedDB transaction auto-commits if it
   // awaits anything that isn't IndexedDB, so the fetches stay outside it.
+  const tFetch = Date.now();
   const fetched: Array<{
     entity: SyncEntity;
     recordId: string;
@@ -1846,14 +1848,22 @@ export async function applyRemoteEventsBatch(
     const idCol = idColumnForEntity(entity);
     const recordIds = [...new Set(items.map((item) => item.recordId))];
     // Chunked: 500 ids in one `.in()` overflows PostgREST's URL limit → 400.
+    // Chunks run concurrently (bounded): rows with big JSON drafts (e.g.
+    // sentence_extras) made the sequential round-trips dominate a page.
     const rows: Array<Record<string, unknown>> = [];
+    const chunks: string[][] = [];
     for (let i = 0; i < recordIds.length; i += PULL_FETCH_CHUNK) {
-      const { data, error } = await supabase
-        .from(entity)
-        .select('*')
-        .in(idCol, recordIds.slice(i, i + PULL_FETCH_CHUNK));
-      if (error) throw new Error(error.message);
-      rows.push(...((data ?? []) as Array<Record<string, unknown>>));
+      chunks.push(recordIds.slice(i, i + PULL_FETCH_CHUNK));
+    }
+    for (let i = 0; i < chunks.length; i += PULL_FETCH_CONCURRENCY) {
+      const results = await Promise.all(
+        chunks.slice(i, i + PULL_FETCH_CONCURRENCY).map(async (chunk) => {
+          const { data, error } = await supabase.from(entity).select('*').in(idCol, chunk);
+          if (error) throw new Error(error.message);
+          return (data ?? []) as Array<Record<string, unknown>>;
+        }),
+      );
+      for (const r of results) rows.push(...r);
     }
     const byRecordId = new Map(
       rows.map((row) => [
@@ -1877,12 +1887,14 @@ export async function applyRemoteEventsBatch(
   // transactions (the row, then its record-meta); iOS WebKit's ~100ms commit
   // made a 100-event page take ~20s, which held the single in-flight sync cycle
   // (and every push queued behind it) for minutes after a big import.
+  const tWrite = Date.now();
   const db = getDb();
   await db.transaction('rw', db.tables, async () => {
     for (const item of fetched) {
       await applyFetchedRemote(item.entity, item.recordId, item.version, item.remote);
     }
   });
+  syncLog('debug', `Pull page apply split: fetch ${tWrite - tFetch}ms, write ${Date.now() - tWrite}ms, ${fetched.length} rows`, 'PULL_TIMING');
 
   return { skipped };
 }
