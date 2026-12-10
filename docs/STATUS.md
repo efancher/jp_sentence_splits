@@ -21,7 +21,10 @@ and possible extensions. This snapshot does not certify a live deployment.
   `/books/:id/write/:sentenceId`, due the day after the walkthrough then
   1/2/4/8/16/32 days by good days); the card opens at a placement rung derived
   from past attempts (two easy attempts drop it one rung, never raised
-  automatically, learner can choose it). Write checks are interleaved by grammar
+  automatically, learner can choose it). Above the hint rungs sit scaffold
+  rungs built from the prep hints: fill one gap, fill several gaps, and for long
+  sentences build it piece by piece (one easy attempt drops a scaffold rung;
+  gap checks are local and informational). Not yet browser-tested. Write checks are interleaved by grammar
   family, and after an attempt the card can offer up to two variation prompts
   (same pattern, one dimension changed; prep version 2, tagged
   `production.variation`, ignored by placement and timing). Playwright spec

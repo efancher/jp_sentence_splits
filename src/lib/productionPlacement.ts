@@ -18,13 +18,20 @@
  */
 import type { SentenceLearningEvent } from '../domain/types';
 import { EMPTY_LADDER, type HintLadder, type LadderLimits, type ProductionAttemptDetail } from './productionAttempt';
+import type { Rung } from './productionScaffold';
 
-export type Rung = 0 | 1 | 2;
+export type { Rung };
 
 export const DEFAULT_START_RUNG: Rung = 2;
 export const EASY_STREAK_TO_DROP = 2;
+/** The gap and piece rungs are warm-ups, so one easy attempt is enough to move down from them. */
+export const SCAFFOLD_EASY_STREAK_TO_DROP = 1;
+export const FIRST_SCAFFOLD_RUNG: Rung = 3;
 
 export const RUNG_LABELS: Record<Rung, string> = {
+  5: 'Build it piece by piece',
+  4: 'Fill in one gap',
+  3: 'Fill in the gaps',
   2: 'Words and grammar shown',
   1: 'Words shown',
   0: 'Blank',
@@ -32,7 +39,7 @@ export const RUNG_LABELS: Record<Rung, string> = {
 
 /** The ladder a card opens with at a rung, within what this sentence can show. */
 export function rungLadder(rung: Rung, limits: LadderLimits): HintLadder {
-  if (rung === 0) return EMPTY_LADDER;
+  if (rung === 0 || rung >= FIRST_SCAFFOLD_RUNG) return EMPTY_LADDER;
   return {
     vocabRevealed: limits.vocabTotal,
     grammarLevel: rung === 2 ? limits.grammarMax : 0,
@@ -41,8 +48,9 @@ export function rungLadder(rung: Rung, limits: LadderLimits): HintLadder {
 }
 
 /** True when the attempt opened anything the starting rung had not already shown. */
-export function neededMoreThanRung(detail: Pick<ProductionAttemptDetail, 'vocabHintsOpened' | 'grammarLevelOpened' | 'referenceShown'>, rung: Rung): boolean {
+export function neededMoreThanRung(detail: Pick<ProductionAttemptDetail, 'vocabHintsOpened' | 'grammarLevelOpened' | 'referenceShown' | 'scaffoldShown'>, rung: Rung): boolean {
   if (detail.referenceShown) return true;
+  if (rung >= FIRST_SCAFFOLD_RUNG && (detail.scaffoldShown ?? 0) > 0) return true;
   if (rung < 1 && detail.vocabHintsOpened > 0) return true;
   if (rung < 2 && detail.grammarLevelOpened > 0) return true;
   return false;
@@ -58,19 +66,20 @@ export interface ProductionPlacement {
 
 type AttemptEvent = Pick<SentenceLearningEvent, 'timestamp' | 'outcome' | 'production'>;
 
-export function placementFromAttempts(attempts: readonly AttemptEvent[]): ProductionPlacement {
+/** `topRung` is the highest rung this sentence can start at (see `topRungFor`); sentences with no gaps to blank stay at 2. */
+export function placementFromAttempts(attempts: readonly AttemptEvent[], topRung: Rung = DEFAULT_START_RUNG): ProductionPlacement {
   // Variation follow-ups practise a changed sentence, so they say nothing about this one.
   const sorted = [...attempts].filter((event) => event.production && !event.production.variation).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  let rung: Rung = DEFAULT_START_RUNG;
+  let rung: Rung = topRung;
   let streak = 0;
   for (const event of sorted) {
     const detail = event.production!;
-    const started = detail.startRung ?? rung;
+    const started = detail.startRung ?? (Math.min(rung, DEFAULT_START_RUNG) as Rung);
     if (started !== rung) streak = 0; // the learner moved the rung themselves
     rung = started;
     if (event.outcome === 'got_it' && !neededMoreThanRung(detail, rung)) {
       streak += 1;
-      if (streak >= EASY_STREAK_TO_DROP) {
+      if (streak >= (rung >= FIRST_SCAFFOLD_RUNG ? SCAFFOLD_EASY_STREAK_TO_DROP : EASY_STREAK_TO_DROP)) {
         rung = Math.max(0, rung - 1) as Rung;
         streak = 0;
       }

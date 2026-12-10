@@ -22,6 +22,7 @@ import { ClauseMapView, ContextStepCard, HighlightedSentence, ParticipantList, W
 
 
 import { placementFromAttempts } from '../lib/productionPlacement';
+import { topRungFor } from '../lib/productionScaffold';
 import { SentenceProductionCard } from './SentenceProductionCard';
 import { SentenceExpressionCard, meaningUnits } from './SentenceExpressionCard';
 import { NativeAudioButton } from './NativeAudioButton';
@@ -311,7 +312,10 @@ export function SentenceWalkthrough({
         targetGrammar={productionGrammar?.[0]?.name}
         visitId={visitId}
         quietMode={quietMode}
-        startRung={placementFromAttempts(events.filter((event) => event.sentenceId === sentence.id && event.action === 'production_attempt')).rung}
+        startRung={placementFromAttempts(
+          events.filter((event) => event.sentenceId === sentence.id && event.action === 'production_attempt'),
+          topRungFor(sentence.japanese, productionPrep.hints),
+        ).rung}
         onEvent={emit}
         onClose={() => setProducing(false)}
       />

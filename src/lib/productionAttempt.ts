@@ -7,6 +7,7 @@
  */
 import type { JudgeTelemetry, JudgeVerdict, StageBReply } from './productionJudge';
 import type { ProductionHint } from './productionPrep';
+import type { Rung } from './productionScaffold';
 
 /** Vocabulary hints open one at a time in sentence order; grammar opens name then structure. */
 export interface HintLadder {
@@ -87,8 +88,10 @@ export interface ProductionAttemptDetail {
   referenceShown: boolean;
   /** Judged submissions in this attempt (a retry after feedback counts). */
   tries: number;
-  /** Rung (0 blank, 1 words shown, 2 words and grammar shown) the card started at; see productionPlacement.ts. */
-  startRung?: 0 | 1 | 2;
+  /** Rung (0 blank ... 2 words and grammar shown, 3-5 gaps and pieces) the card started at; see productionPlacement.ts. */
+  startRung?: Rung;
+  /** Gaps or pieces whose answer was shown before the learner got them (scaffolded rungs only). */
+  scaffoldShown?: number;
   /** Set when this was a variation follow-up (one dimension changed); such attempts never move placement or Write check timing. */
   variation?: string;
 }
@@ -99,7 +102,8 @@ export function buildAttemptDetail(input: {
   tries: number;
   judged?: { reply: StageBReply; telemetry: JudgeTelemetry; backend: string | null };
   disagreed?: boolean;
-  startRung?: 0 | 1 | 2;
+  startRung?: Rung;
+  scaffoldShown?: number;
   variation?: string;
 }): ProductionAttemptDetail {
   const { ladder, judged } = input;
@@ -124,6 +128,7 @@ export function buildAttemptDetail(input: {
     referenceShown: ladder.referenceShown,
     tries: input.tries,
     ...(input.startRung !== undefined ? { startRung: input.startRung } : {}),
+    ...(input.scaffoldShown ? { scaffoldShown: input.scaffoldShown } : {}),
     ...(input.variation ? { variation: input.variation } : {}),
   };
 }

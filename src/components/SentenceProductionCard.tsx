@@ -18,6 +18,9 @@ import { runProductionJudge, type JudgeAsk } from '../lib/productionJudgeRun';
 import type { CombinedJudgement, JudgeVerdict } from '../lib/productionJudge';
 import { RUNG_LABELS, rungLadder, type Rung } from '../lib/productionPlacement';
 import type { ProductionPrep, ProductionVariation } from '../lib/productionPrep';
+import { availableRungs, clampRung, planGaps, planPieces } from '../lib/productionScaffold';
+
+import { GapFill, PieceBuild } from './ProductionScaffoldPanels';
 
 import type { LessonEventInput } from './TargetLessonCard';
 
@@ -114,8 +117,18 @@ function ProductionCardBody({
     () => ({ vocabTotal: prep.hints.length, grammarMax: (grammar.length === 0 ? 0 : grammar.some((p) => p.template) ? 2 : 1) as 0 | 1 | 2 }),
     [prep.hints.length, grammar],
   );
-  const [rung, setRung] = useState<Rung>(startRung);
-  const [ladder, setLadder] = useState<HintLadder>(() => rungLadder(startRung, limits));
+  const offeredRungs = useMemo(() => (variation ? ([0] as Rung[]) : availableRungs(sentence.japanese, prep.hints)), [variation, sentence.japanese, prep.hints]);
+  const initialRung = variation ? startRung : clampRung(startRung, sentence.japanese, prep.hints);
+  const [rung, setRung] = useState<Rung>(initialRung);
+  const [ladder, setLadder] = useState<HintLadder>(() => rungLadder(initialRung, limits));
+  // Scaffolded rungs: gaps to fill (3, 4) or the sentence built piece by piece (5), then the usual writing box.
+  const gapSegments = useMemo(() => (rung === 3 || rung === 4 ? planGaps(sentence.japanese, prep.hints, rung) : null), [rung, sentence.japanese, prep.hints]);
+  const pieces = useMemo(() => (rung === 5 ? planPieces(sentence.japanese, prep.hints) : null), [rung, sentence.japanese, prep.hints]);
+  const [gapAnswer, setGapAnswer] = useState('');
+  const [scaffoldShown, setScaffoldShown] = useState(0);
+  const [built, setBuilt] = useState(false);
+  const scaffolded = Boolean(gapSegments) || (Boolean(pieces) && !built);
+  const finalAnswer = gapSegments ? gapAnswer : answer;
   const backend = useMemo(() => storedAssistBackend(), []);
   const ctx = prep.context;
   const contextText = [ctx.speaker && ctx.listener ? `${ctx.speaker} → ${ctx.listener}` : ctx.speaker, ctx.register, ctx.setting].filter(Boolean).join(' · ');
@@ -155,6 +168,7 @@ function ProductionCardBody({
       judged: judged ? { reply: judged.judgement.reply, telemetry: judged.judgement.telemetry, backend: judged.backend } : undefined,
       disagreed,
       startRung: rung,
+      scaffoldShown,
       variation,
     });
     onEvent({
@@ -164,7 +178,7 @@ function ProductionCardBody({
       sentenceId: sentence.id,
       outcome: SELF_RATING_OUTCOME[rating],
       assessmentSource: 'self',
-      learnerAnswer: answer.trim() || undefined,
+      learnerAnswer: finalAnswer.trim() || undefined,
       quietMode,
       production: detail,
     });
@@ -204,28 +218,55 @@ function ProductionCardBody({
           {variation ? null : <label className="row muted" style={{ gap: '0.4rem', alignItems: 'center' }}>
             Start with
             <select aria-label="Starting support" value={rung} onChange={(event) => chooseRung(Number(event.target.value) as Rung)}>
-              {([2, 1, 0] as Rung[]).map((value) => <option key={value} value={value}>{RUNG_LABELS[value]}</option>)}
+              {offeredRungs.map((value) => <option key={value} value={value}>{RUNG_LABELS[value]}</option>)}
             </select>
           </label>}
-          <textarea rows={2} lang="ja" aria-label="Your Japanese" value={answer} onChange={(event) => setAnswer(event.target.value)} />
-          <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button type="button" className="primary" disabled={busy || !answer.trim()} onClick={() => void check()}>
-              {busy ? 'Checking…' : judged || problem ? 'Check again' : 'Check my Japanese'}
-            </button>
-            {ladder.vocabRevealed < limits.vocabTotal ? (
-              <button type="button" onClick={() => setLadder((l) => revealNext(l, 'vocab', limits))}>
-                Hint: next word ({ladder.vocabRevealed}/{limits.vocabTotal})
-              </button>
-            ) : null}
-            {ladder.grammarLevel < limits.grammarMax ? (
-              <button type="button" onClick={() => setLadder((l) => revealNext(l, 'grammar', limits))}>
-                {ladder.grammarLevel === 0 ? 'Hint: grammar' : 'Hint: grammar structure'}
-              </button>
-            ) : null}
-            {!ladder.referenceShown ? (
-              <button type="button" onClick={() => setLadder((l) => revealNext(l, 'reference', limits))}>Show the model</button>
-            ) : null}
-          </div>
+          {gapSegments ? (
+            <GapFill
+              key="gaps"
+              segments={gapSegments}
+              onAssembled={setGapAnswer}
+              onShown={setScaffoldShown}
+              onCheck={() => setTries((n) => n + 1)}
+            />
+          ) : null}
+          {pieces && !built ? (
+            <PieceBuild
+              key="pieces"
+              pieces={pieces}
+              onShown={setScaffoldShown}
+              onDone={(text) => {
+                setAnswer(text);
+                setBuilt(true);
+              }}
+            />
+          ) : null}
+          {scaffolded ? null : (
+            <>
+              <textarea rows={2} lang="ja" aria-label="Your Japanese" value={answer} onChange={(event) => setAnswer(event.target.value)} />
+              <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button type="button" className="primary" disabled={busy || !answer.trim()} onClick={() => void check()}>
+                  {busy ? 'Checking…' : judged || problem ? 'Check again' : 'Check my Japanese'}
+                </button>
+                {ladder.vocabRevealed < limits.vocabTotal ? (
+                  <button type="button" onClick={() => setLadder((l) => revealNext(l, 'vocab', limits))}>
+                    Hint: next word ({ladder.vocabRevealed}/{limits.vocabTotal})
+                  </button>
+                ) : null}
+                {ladder.grammarLevel < limits.grammarMax ? (
+                  <button type="button" onClick={() => setLadder((l) => revealNext(l, 'grammar', limits))}>
+                    {ladder.grammarLevel === 0 ? 'Hint: grammar' : 'Hint: grammar structure'}
+                  </button>
+                ) : null}
+                {!ladder.referenceShown ? (
+                  <button type="button" onClick={() => setLadder((l) => revealNext(l, 'reference', limits))}>Show the model</button>
+                ) : null}
+              </div>
+            </>
+          )}
+          {scaffolded && !ladder.referenceShown ? (
+            <div><button type="button" onClick={() => setLadder((l) => revealNext(l, 'reference', limits))}>Show the model</button></div>
+          ) : null}
 
           {hints.length > 0 ? (
             <ul aria-label="Word hints" style={{ margin: 0, paddingLeft: '1.1rem' }}>
@@ -267,7 +308,7 @@ function ProductionCardBody({
       ) : (
         <>
           <div><span className="muted">Model: </span><span className="jp jp-lg">{sentence.japanese}</span></div>
-          {answer.trim() ? <div><span className="muted">You wrote: </span><span className="jp">{answer.trim()}</span></div> : null}
+          {finalAnswer.trim() ? <div><span className="muted">You wrote: </span><span className="jp">{finalAnswer.trim()}</span></div> : null}
           {phase === 'rating' ? (
             <div className="stack" style={{ gap: '0.3rem' }}>
               <div className="muted">How was that? Your choice; the checker doesn&rsquo;t decide.</div>

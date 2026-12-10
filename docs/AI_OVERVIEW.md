@@ -298,9 +298,17 @@ guard) run on the box `/assist` with the learner's backend. The judge is
 feedback only; the learner self-rates Easy / Struggled / Needed help, logged as
 a `production_attempt` sentence learning event (judge verdict, telemetry, hints
 opened, disagreement, `startRung`). No Review/FSRS effect. The card opens at a
-placement rung from `productionPlacement.ts` (2 words + grammar shown, 1 words,
-0 blank; two consecutive easy attempts drop it; learner can override with
-"Starting support"). The planner drafts "Write check" review steps
+placement rung from `productionPlacement.ts` (5 build piece by piece, 4 fill one
+gap, 3 fill several gaps, 2 words + grammar shown, 1 words, 0 blank; two
+consecutive easy attempts drop rungs 0-2, one drops a scaffold rung; learner can
+override with "Starting support"). Rungs 3-5 come from the prep's hints located
+in the sentence (`productionScaffold.ts`): gaps are cued by meaning and checked
+locally with `gradeDictation` (informational; a different valid answer is not
+penalised), "Show the gap answers" counts as needing help (`scaffoldShown`),
+and rung 5 (sentences of 20+ characters with 3+ located hints) writes 3-4 pieces
+one at a time, then finishes in the normal box with the judge. Sentences
+without usable hints start at rung 2. While the Write check is open the reader
+hides the sentence's Japanese and word help. The planner drafts "Write check" review steps
 (`PlannerSessionStep.writeCheck`, `findWriteCheckCandidates` in
 `learningOrchestrator.ts`) for introduced sentences with prep; they are not
 counted as lessons. Candidates are interleaved by grammar-pattern `family`

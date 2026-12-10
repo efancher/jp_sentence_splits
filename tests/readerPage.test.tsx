@@ -237,7 +237,7 @@ describe('ReaderPage (always-available chapter read-along)', () => {
     renderReaderPage('/books/book-1/write/sent-1');
 
     await screen.findByText('I read a book.');
-    expect(screen.queryByText('本を読みます。')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('本を読みます。')).not.toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: 'Back to the walkthrough' }));
     expect(await screen.findByText('本を読みます。')).toBeInTheDocument();

@@ -133,3 +133,89 @@ describe('SentenceProductionCard', () => {
     expect(onEvent.mock.calls[1]![0].production.variation).toBe('negation');
   });
 });
+
+describe('SentenceProductionCard scaffold rungs', () => {
+  const gapPrep: ProductionPrep = { ...prep, hints: [{ japanese: '朝ご飯', meaning: 'breakfast' }, { japanese: '食べ', meaning: 'eat' }] };
+  const longSentence = { id: 's2', japanese: '昨日は友達と一緒に新しいレストランでおいしい魚を食べました。' };
+  const longPrep: ProductionPrep = {
+    ...prep,
+    prompt: 'Yesterday I ate delicious fish at a new restaurant with a friend.',
+    hints: [
+      { japanese: '昨日', meaning: 'yesterday' },
+      { japanese: '友達', meaning: 'friend' },
+      { japanese: '新しい', meaning: 'new' },
+      { japanese: 'レストラン', meaning: 'restaurant' },
+      { japanese: '魚', meaning: 'fish' },
+      { japanese: '食べ', meaning: 'eat' },
+    ],
+  };
+
+  function renderCard(over: { sentence?: typeof sentence; prep?: ProductionPrep; startRung?: 0 | 1 | 2 | 3 | 4 | 5 }) {
+    const onEvent = vi.fn();
+    const judge = vi.fn(async () => stageB);
+    render(
+      <SentenceProductionCard
+        sentence={over.sentence ?? sentence}
+        prep={over.prep ?? gapPrep}
+        grammar={[]}
+        visitId="v"
+        quietMode={false}
+        judge={judge}
+        startRung={over.startRung}
+        onEvent={onEvent}
+        onClose={() => undefined}
+      />,
+    );
+    return { onEvent, judge };
+  }
+
+  it('fills one gap, checks it locally, and records the rung with no judge call', async () => {
+    const user = userEvent.setup();
+    const { onEvent, judge } = renderCard({ startRung: 4 });
+    const gap = screen.getByLabelText(/Gap 1: eat/);
+    await user.type(gap, 'のんだ');
+    await user.click(screen.getByRole('button', { name: 'Check the gaps' }));
+    expect(screen.getByText(/Not the model/)).toBeInTheDocument();
+    await user.clear(gap);
+    await user.type(gap, '食べ');
+    await user.click(screen.getByRole('button', { name: 'Check the gaps' }));
+    expect(screen.getByText('All filled in.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /rate it/i }));
+    expect(screen.getByText(/You wrote/).parentElement).toHaveTextContent('朝ご飯を食べました。');
+    await user.click(screen.getByRole('button', { name: 'Easy' }));
+    expect(judge).not.toHaveBeenCalled();
+    expect(onEvent.mock.calls[0]![0].production).toMatchObject({ startRung: 4 });
+    expect(onEvent.mock.calls[0]![0].production.scaffoldShown).toBeUndefined();
+  });
+
+  it('counts gaps whose answers were shown', async () => {
+    const user = userEvent.setup();
+    const { onEvent } = renderCard({ startRung: 4 });
+    await user.type(screen.getByLabelText(/Gap 1: eat/), 'x');
+    await user.click(screen.getByRole('button', { name: 'Check the gaps' }));
+    await user.click(screen.getByRole('button', { name: 'Show the gap answers' }));
+    await user.click(screen.getByRole('button', { name: /rate it/i }));
+    await user.click(screen.getByRole('button', { name: 'Easy' }));
+    expect(onEvent.mock.calls[0]![0].production).toMatchObject({ startRung: 4, scaffoldShown: 1 });
+  });
+
+  it('builds a long sentence piece by piece, then offers the normal writing box', async () => {
+    const user = userEvent.setup();
+    renderCard({ sentence: longSentence, prep: longPrep, startRung: 5 });
+    expect(screen.queryByLabelText('Your Japanese')).toBeNull();
+    // Show every piece; the last one hands over to the normal writing box.
+    for (let guard = 0; guard < 4 && screen.queryByLabelText('Your Japanese') === null; guard += 1) {
+      await user.click(screen.getByRole('button', { name: 'Show this piece' }));
+    }
+    expect(screen.getByLabelText('Your Japanese')).toHaveValue(longSentence.japanese);
+  });
+
+  it('keeps a differing piece when the learner insists', async () => {
+    const user = userEvent.setup();
+    renderCard({ sentence: longSentence, prep: longPrep, startRung: 5 });
+    await user.type(screen.getByLabelText('This piece in Japanese'), 'ちがう');
+    await user.click(screen.getByRole('button', { name: 'Check this piece' }));
+    await user.click(screen.getByRole('button', { name: 'Keep mine' }));
+    expect(screen.getByLabelText('So far')).toHaveTextContent('ちがう');
+  });
+});

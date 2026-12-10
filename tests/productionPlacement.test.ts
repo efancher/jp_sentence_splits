@@ -168,3 +168,24 @@ describe('sentencesDueForWriteCheck', () => {
     expect(writeCheckReason(helped!)).toMatch(/needed help/i);
   });
 });
+
+describe('placementFromAttempts scaffold rungs', () => {
+  it('starts at the top rung the sentence offers', () => {
+    expect(placementFromAttempts([], 4)).toMatchObject({ rung: 4, attempts: 0 });
+  });
+
+  it('steps down after a single easy attempt on a scaffold rung', () => {
+    const events = [attempt('s', 5, 'got_it', detail({ startRung: 4 }))];
+    expect(placementFromAttempts(events, 4).rung).toBe(3);
+  });
+
+  it('does not count an easy attempt that needed the gap answers shown', () => {
+    const events = [attempt('s', 5, 'got_it', detail({ startRung: 4, scaffoldShown: 1 }))];
+    expect(placementFromAttempts(events, 4).rung).toBe(4);
+  });
+
+  it('treats legacy events without a start rung as written at rung 2 or lower, so they never send the learner back up', () => {
+    const events = [attempt('s', 5, 'got_it')];
+    expect(placementFromAttempts(events, 4)).toMatchObject({ rung: 2, easyStreak: 1 });
+  });
+});
