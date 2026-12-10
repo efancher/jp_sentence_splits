@@ -18,6 +18,15 @@ describe('assist glosses', () => {
     expect(parseGlosses(reply, words)).toEqual([{ expression: '種類', meaning: 'type; kind' }]);
   });
 
+  it('maps a reply that echoes the inflected surface back to the dictionary form', () => {
+    const asked = [{ expression: '囲む', surface: '囲ま' }, { expression: '行う', surface: '行わ' }];
+    const reply = '[{"expression":"囲ま","meaning":"to surround"},{"expression":"行う","meaning":"to carry out"}]';
+    expect(parseGlosses(reply, asked)).toEqual([
+      { expression: '囲む', meaning: 'to surround' },
+      { expression: '行う', meaning: 'to carry out' },
+    ]);
+  });
+
   it('treats malformed replies as no glosses', () => {
     expect(parseGlosses('no json', words)).toEqual([]);
     expect(parseGlosses('[{oops', words)).toEqual([]);

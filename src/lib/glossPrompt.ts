@@ -33,7 +33,7 @@ export function buildGlossPrompt(sentence: string, words: readonly GlossWordInpu
     'WORDS (dictionary form):',
     ...lines,
     '',
-    'Rules: 1-5 words per gloss, dictionary style (verbs as "to ...", no trailing period), no commentary. Use each word exactly as written in `expression`.',
+    'Rules: 1-5 words per gloss, dictionary style (verbs as "to ...", no trailing period), no commentary. Copy each word EXACTLY as written in the list (dictionary form, not the inflected form it takes in the sentence) into `expression`.',
     'Output ONLY a JSON array, no markdown fences, no other text:',
     '[{"expression": "...", "meaning": "..."}]',
   ].join('\n');
@@ -51,12 +51,21 @@ export function parseGlosses(reply: string, words: readonly GlossWordInput[]): W
   }
   if (!Array.isArray(data)) return [];
   const asked = new Set(words.map((word) => word.expression));
+  // Models often echo the inflected form shown in the sentence (囲ま for 囲む) despite the instructions.
+  const bySurface = new Map<string, string>();
+  const ambiguousSurfaces = new Set<string>();
+  for (const word of words) {
+    if (!word.surface || word.surface === word.expression) continue;
+    if (bySurface.has(word.surface) && bySurface.get(word.surface) !== word.expression) ambiguousSurfaces.add(word.surface);
+    bySurface.set(word.surface, word.expression);
+  }
   const seen = new Set<string>();
   const out: WordGloss[] = [];
   for (const raw of data) {
     if (typeof raw !== 'object' || raw === null) continue;
     const entry = raw as Record<string, unknown>;
-    const expression = typeof entry.expression === 'string' ? entry.expression : '';
+    const given = typeof entry.expression === 'string' ? entry.expression.trim() : '';
+    const expression = asked.has(given) ? given : !ambiguousSurfaces.has(given) ? (bySurface.get(given) ?? given) : given;
     const meaning = typeof entry.meaning === 'string' ? entry.meaning.trim().slice(0, MAX_MEANING_CHARS) : '';
     if (!meaning || !asked.has(expression) || seen.has(expression)) continue;
     seen.add(expression);
