@@ -75,6 +75,8 @@ import {
 import { RETIRED_SYNC_ENTITIES, type SyncEntity, type SyncQueueItem, type SyncRecordMeta } from './types';
 
 const PULL_PAGE_SIZE = 500;
+/** Rows per IndexedDB write transaction when applying a pull page (see applyRemoteEventsBatch). */
+const PULL_WRITE_SLICE = 25;
 /** Cap on `SyncMetaState.deferredPullEventIds` — past this, something is
  *  badly wrong and "Re-download everything from cloud" (Settings) is the
  *  real fix, so keep only the most recent ids rather than growing forever. */
@@ -1889,11 +1891,20 @@ export async function applyRemoteEventsBatch(
   // (and every push queued behind it) for minutes after a big import.
   const tWrite = Date.now();
   const db = getDb();
-  await db.transaction('rw', db.tables, async () => {
-    for (const item of fetched) {
-      await applyFetchedRemote(item.entity, item.recordId, item.version, item.remote);
-    }
-  });
+  // Committed in slices of PULL_WRITE_SLICE rows: the transaction spans every table, so one 500-row transaction
+  // held IndexedDB for 25-43 s on a phone (2026-12-10 reports) and every page read queued behind it. Slices keep
+  // fetch order (parents before children) and the cursor still only advances after the whole page, so a
+  // reload mid-page just re-classifies the remainder (already-applied rows verdict "have").
+  for (let i = 0; i < fetched.length; i += PULL_WRITE_SLICE) {
+    const slice = fetched.slice(i, i + PULL_WRITE_SLICE);
+    await db.transaction('rw', db.tables, async () => {
+      for (const item of slice) {
+        await applyFetchedRemote(item.entity, item.recordId, item.version, item.remote);
+      }
+    });
+    // Let queued reads (the page the learner is waiting on) run between slices.
+    if (i + PULL_WRITE_SLICE < fetched.length) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
   syncLog('debug', `Pull page apply split: fetch ${tWrite - tFetch}ms, write ${Date.now() - tWrite}ms, ${fetched.length} rows`, 'PULL_TIMING');
 
   return { skipped };

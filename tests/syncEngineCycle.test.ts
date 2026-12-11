@@ -231,3 +231,38 @@ describe('concurrent cycles on one device', () => {
     expect(await getDb().syncQueue.count()).toBe(0);
   });
 });
+
+describe('applying a big pull page', () => {
+  it('writes it in slices so reads are not queued behind one page-sized transaction', async () => {
+    const total = 60;
+    for (let i = 0; i < total; i++) await queuePattern(`～pattern${i}`);
+    await runSyncCycle();
+    const remote = env.rows('grammar_patterns').map((r) => ({ ...r }));
+    expect(remote).toHaveLength(total);
+
+    // A second, empty device that has to pull all of it in one page.
+    resetDbForTests(`sync-engine-${createId('db')}`);
+    await settledDevice();
+    env.state.tables.sync_events = remote.map((r, i) => ({
+      id: 11 + i,
+      owner_id: 'user-1',
+      entity: 'grammar_patterns',
+      record_id: r.id,
+      op: 'upsert',
+      version: r.version ?? 1,
+    }));
+    const db = getDb();
+    const original = db.transaction.bind(db);
+    let writeTransactions = 0;
+    (db as any).transaction = (mode: string, ...rest: unknown[]) => {
+      if (mode === 'rw') writeTransactions += 1;
+      return (original as any)(mode, ...rest);
+    };
+
+    await runSyncCycle();
+
+    expect(await db.grammarPatterns.count()).toBe(total);
+    // 60 rows in slices of 25 → at least 3 page-apply transactions (other writes only add to the count).
+    expect(writeTransactions).toBeGreaterThanOrEqual(3);
+  });
+});
