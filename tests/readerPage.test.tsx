@@ -390,6 +390,29 @@ describe('ReaderPage (always-available chapter read-along)', () => {
     play.mockRestore();
   });
 
+  it('plays the repaired blob after a clip row is rewritten in place', async () => {
+    await seedBook();
+    Element.prototype.scrollIntoView = vi.fn();
+    const play = vi.spyOn(nativeAudioController, 'play').mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    renderReaderPage('/books/book-1/read');
+    await screen.findByText('本を読みます。');
+    const toolbar = screen.getByRole('toolbar', { name: 'Sentence tools' });
+    await waitFor(() => expect(within(toolbar).getByRole('button', { name: 'Play sentence' })).toBeEnabled());
+
+    // What repairSentenceAudio does: update non-indexed fields in place (the blob; here a marker field, since the
+    // fake IndexedDB does not round-trip Blob contents).
+    await getDb().sentenceAudio.update('audio-1', { blob: new Blob(['repaired'], { type: 'audio/mp4' }), durationMs: 9_999 });
+
+    await waitFor(async () => {
+      play.mockClear();
+      await user.click(within(toolbar).getByRole('button', { name: 'Play sentence' }));
+      expect(play).toHaveBeenCalled();
+      expect((play.mock.calls[0]![0] as { durationMs: number }).durationMs).toBe(9_999);
+    });
+    play.mockRestore();
+  });
+
   it('switches to furigana/reading-only text via the display-mode toggle', async () => {
     await seedBook();
     const user = userEvent.setup();

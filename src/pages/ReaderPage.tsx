@@ -368,6 +368,27 @@ export function ReaderPage() {
     return readSentenceAudioKeys(audioSentenceKey.split(','));
   }, [audioSentenceKey]);
   const [audioById, setAudioById] = useState<ReadonlyMap<string, SentenceAudio>>(new Map());
+  const audioByIdRef = useRef(audioById);
+  audioByIdRef.current = audioById;
+  // Bumped when a clip's row is rewritten in place (a repair re-download, a re-cut): updating non-indexed fields
+  // doesn't re-fire the key list above, so the cached copy is dropped and fetched again.
+  const [audioRewrites, setAudioRewrites] = useState(0);
+  useEffect(() => {
+    const table = getDb().sentenceAudio;
+    const onUpdating = function (this: { onsuccess?: () => void }, _mods: object, primKey: string) {
+      this.onsuccess = () => {
+        if (!audioByIdRef.current.has(primKey)) return;
+        setAudioById((prev) => {
+          const next = new Map(prev);
+          next.delete(primKey);
+          return next;
+        });
+        setAudioRewrites((count) => count + 1);
+      };
+    };
+    table.hook('updating', onUpdating as never);
+    return () => table.hook('updating').unsubscribe(onUpdating as never);
+  }, []);
   const priorityAudioSentencesRef = useRef<string[]>([]);
   priorityAudioSentencesRef.current = [selectedId, lessonSentenceId].filter((id): id is string => Boolean(id));
   useEffect(() => {
@@ -383,7 +404,13 @@ export function ReaderPage() {
       return;
     }
     const priority = new Set(priorityAudioSentencesRef.current);
-    const ordered = [...audioKeys].sort((a, b) => Number(priority.has(b.sentenceId)) - Number(priority.has(a.sentenceId)));
+    const ordered = audioKeys
+      .filter((key) => !audioByIdRef.current.has(key.id))
+      .sort((a, b) => Number(priority.has(b.sentenceId)) - Number(priority.has(a.sentenceId)));
+    if (ordered.length === 0) {
+      setAudioLoaded(true);
+      return;
+    }
     const timer = stepTimer('reader.audio');
     timer.count('clips', ordered.length);
     void (async () => {
@@ -408,7 +435,7 @@ export function ReaderPage() {
     return () => {
       cancelled = true;
     };
-  }, [audioKeys]);
+  }, [audioKeys, audioRewrites]);
   const audioSentenceIds = useMemo(() => (audioKeys ? new Set(audioKeys.map((key) => key.sentenceId)) : undefined), [audioKeys]);
   const loadedAudioRows = useMemo(() => (audioKeys ? [...audioById.values()] : undefined), [audioKeys, audioById]);
   const audioRows = loadedAudioRows ?? NO_AUDIO_ROWS;

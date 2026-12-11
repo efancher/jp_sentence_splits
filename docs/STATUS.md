@@ -554,6 +554,16 @@ suites; real-Postgres checks also run on relevant pull requests.
 
 ## Open limitations and follow-ups
 
+- **Slow Reader/book pages during sync (2026-12-11):** auto-reports from 2026-12-10 showed
+  20-127 s loads with `reader.audio` never finishing. Two source changes, not yet confirmed
+  on a device: the Reader lists clips from the `sentenceId` index (`readSentenceAudioKeys`)
+  and reads the Blob rows 6 at a time, focused sentence first (`readSentenceAudioByIds`),
+  dropping a cached clip when its row is rewritten in place (a repair); and `pullChanges`
+  applies each 500-event page in 25-row write slices (`PULL_WRITE_SLICE`) instead of one
+  all-tables transaction, which was holding IndexedDB for 25-43 s per page on the phone.
+  Playback already repairs a failed clip from the cloud (`nativeAudioController`). Still
+  open: `reader.data`'s `sentences` step (6 s for 89 rows) and a cold-cache
+  `wordStrengths` `typedRecalls` (8.5 s), both unchanged.
 - **Aligner digit expansion (2026-11-08):** `shadowing-analysis-api` now reads every
   arabic number and common counter (年 時 歳 回 人 分 本 etc., incl. irregular
   readings) to hiragana before alignment (`app/number_expansion.py`), so
