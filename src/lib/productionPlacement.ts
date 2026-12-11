@@ -167,6 +167,20 @@ export function sentencesDueForWriteCheck(
   );
 }
 
+/**
+ * Sentences new to writing (never attempted) go shortest first: they take the slots the new sentences already
+ * held in the due order, refilled by ascending length, so overdue repeats keep their place and nothing is dropped.
+ */
+export function shortestNewFirst<T extends { sentenceId: string; neverAttempted: boolean }>(
+  due: readonly T[],
+  lengthById: ReadonlyMap<string, number>,
+): T[] {
+  const length = (item: T) => lengthById.get(item.sentenceId) ?? Number.MAX_SAFE_INTEGER;
+  const fresh = due.filter((item) => item.neverAttempted).sort((a, b) => length(a) - length(b));
+  let next = 0;
+  return due.map((item) => (item.neverAttempted ? fresh[next++]! : item));
+}
+
 /** The pieces still weak: fewer than PIECE_KNOWN_STREAK consecutive Got it marks at the end of their history. */
 export function weakPieces<T extends { text: string }>(events: readonly Pick<SentenceLearningEvent, 'timestamp' | 'production'>[], pieces: readonly T[]): T[] {
   const sorted = [...events].filter((event) => event.production?.stage === 'pieces').sort((a, b) => a.timestamp.localeCompare(b.timestamp));

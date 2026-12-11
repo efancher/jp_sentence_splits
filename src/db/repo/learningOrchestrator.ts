@@ -32,7 +32,7 @@ import {
   readCheckReason,
   sentencesDueForReadCheck,
 } from '../../lib/readCheck';
-import { interleaveByFamily, sentencesDueForWriteCheck, writeCheckReason } from '../../lib/productionPlacement';
+import { interleaveByFamily, sentencesDueForWriteCheck, shortestNewFirst, writeCheckReason } from '../../lib/productionPlacement';
 import { NO_AUTO_LINK_FAMILY } from '../../lib/grammarLinkReply';
 import { MARKED_WORD_KEY_PREFIX, markedSurfacesIn } from '../../lib/markedWords';
 import { shadowRevisitDue, summarizeShadowPasses, type ShadowPass } from '../../lib/shadowSchedule';
@@ -678,8 +678,10 @@ export async function findWriteCheckCandidates(
     ...reachable.map((entry) => entry.sentenceId),
     ...(lastWritten ? [lastWritten.sentenceId] : []),
   ]);
+  const reachableSentences = await db.sentences.bulkGet(reachable.map((entry) => entry.sentenceId));
+  const lengths = new Map(reachableSentences.flatMap((sentence) => (sentence ? [[sentence.id, sentence.japanese.length] as const] : [])));
   const ordered = interleaveByFamily(
-    reachable.map((entry) => ({ ...entry, family: families.get(entry.sentenceId) })),
+    shortestNewFirst(reachable, lengths).map((entry) => ({ ...entry, family: families.get(entry.sentenceId) })),
     lastWritten ? families.get(lastWritten.sentenceId) : undefined,
   );
   const picked = ordered.slice(0, limit);

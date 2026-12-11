@@ -27,7 +27,7 @@ and possible extensions. This snapshot does not certify a live deployment.
   gap checks are local and informational). Before any whole-sentence writing the
   card drills each weak piece (3+ located hints, any length): a piece is known
   after two "Got it" marks in a row (self-marked, `production.stage: 'pieces'`
-  events, no schema change); the chain/gap rungs open once every piece is known. Not yet browser-tested. Write checks are interleaved by grammar
+  events, no schema change); the chain/gap rungs open once every piece is known. Not yet browser-tested. Sentences new to writing are offered shortest first (`shortestNewFirst`). Write checks are interleaved by grammar
   family, and after an attempt the card can offer up to two variation prompts
   (same pattern, one dimension changed; prep version 2, tagged
   `production.variation`, ignored by placement and timing). Playwright spec

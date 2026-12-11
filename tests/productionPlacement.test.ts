@@ -8,6 +8,7 @@ import {
   placementFromAttempts,
   rungLadder,
   sentencesDueForWriteCheck,
+  shortestNewFirst,
   weakPieces,
   writeCheckReason,
 } from '../src/lib/productionPlacement';
@@ -219,5 +220,20 @@ describe('weakPieces', () => {
 
   it('is empty once every piece has two in a row', () => {
     expect(weakPieces([drill(3, [true, true]), drill(2, [true, true])], pieces)).toEqual([]);
+  });
+});
+
+describe('shortestNewFirst', () => {
+  const entry = (sentenceId: string, neverAttempted: boolean) => ({ sentenceId, neverAttempted });
+
+  it('refills the new-sentence slots shortest first and leaves repeats where they were', () => {
+    const due = [entry('long', true), entry('repeat', false), entry('short', true), entry('mid', true)];
+    const lengths = new Map([['long', 30], ['short', 8], ['mid', 15], ['repeat', 40]]);
+    expect(shortestNewFirst(due, lengths).map((e) => e.sentenceId)).toEqual(['short', 'repeat', 'mid', 'long']);
+  });
+
+  it('puts sentences of unknown length last among the new ones', () => {
+    const due = [entry('a', true), entry('b', true)];
+    expect(shortestNewFirst(due, new Map([['b', 9]])).map((e) => e.sentenceId)).toEqual(['b', 'a']);
   });
 });
