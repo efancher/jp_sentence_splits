@@ -21,8 +21,8 @@ import { buildClauseMap } from '../lib/clauseMap';
 import { ClauseMapView, ContextStepCard, HighlightedSentence, ParticipantList, WalkthroughCheckView, WordByWordList, WalkthroughContentImport, type RoleHelp } from './ContextWalkthroughView';
 
 
-import { placementFromAttempts } from '../lib/productionPlacement';
-import { topRungFor } from '../lib/productionScaffold';
+import { placementFromAttempts, weakPieces } from '../lib/productionPlacement';
+import { planPieces, topRungFor } from '../lib/productionScaffold';
 import { SentenceProductionCard } from './SentenceProductionCard';
 import { SentenceExpressionCard, meaningUnits } from './SentenceExpressionCard';
 import { NativeAudioButton } from './NativeAudioButton';
@@ -304,6 +304,7 @@ export function SentenceWalkthrough({
     })));
 
   if (producing && productionPrep) {
+    const productionEvents = events.filter((event) => event.sentenceId === sentence.id && event.action === 'production_attempt');
     return (
       <SentenceProductionCard
         sentence={sentence}
@@ -312,10 +313,8 @@ export function SentenceWalkthrough({
         targetGrammar={productionGrammar?.[0]?.name}
         visitId={visitId}
         quietMode={quietMode}
-        startRung={placementFromAttempts(
-          events.filter((event) => event.sentenceId === sentence.id && event.action === 'production_attempt'),
-          topRungFor(sentence.japanese, productionPrep.hints),
-        ).rung}
+        weakPieces={weakPieces(productionEvents, planPieces(sentence.japanese, productionPrep.hints, 0) ?? [])}
+        startRung={placementFromAttempts(productionEvents, topRungFor(sentence.japanese, productionPrep.hints)).rung}
         onEvent={emit}
         onClose={() => setProducing(false)}
       />

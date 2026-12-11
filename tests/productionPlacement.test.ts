@@ -8,6 +8,7 @@ import {
   placementFromAttempts,
   rungLadder,
   sentencesDueForWriteCheck,
+  weakPieces,
   writeCheckReason,
 } from '../src/lib/productionPlacement';
 
@@ -174,9 +175,17 @@ describe('placementFromAttempts scaffold rungs', () => {
     expect(placementFromAttempts([], 4)).toMatchObject({ rung: 4, attempts: 0 });
   });
 
-  it('steps down after a single easy attempt on a scaffold rung', () => {
-    const events = [attempt('s', 5, 'got_it', detail({ startRung: 4 }))];
-    expect(placementFromAttempts(events, 4).rung).toBe(3);
+  it('steps down only after two easy attempts on a scaffold rung', () => {
+    const one = [attempt('s', 5, 'got_it', detail({ startRung: 4 }))];
+    expect(placementFromAttempts(one, 4).rung).toBe(4);
+    const two = [...one, attempt('s', 4, 'got_it', detail({ startRung: 4 }))];
+    expect(placementFromAttempts(two, 4).rung).toBe(3);
+  });
+
+  it('ignores piece-drill events when placing', () => {
+    const marks = { stage: 'pieces' as const, pieceMarks: [{ text: 'a', known: true }] };
+    const events = [attempt('s', 5, 'got_it', detail({ startRung: 4 })), attempt('s', 4, 'got_it', detail(marks)), attempt('s', 3, 'got_it', detail(marks))];
+    expect(placementFromAttempts(events, 4).rung).toBe(4);
   });
 
   it('does not count an easy attempt that needed the gap answers shown', () => {
@@ -187,5 +196,28 @@ describe('placementFromAttempts scaffold rungs', () => {
   it('treats legacy events without a start rung as written at rung 2 or lower, so they never send the learner back up', () => {
     const events = [attempt('s', 5, 'got_it')];
     expect(placementFromAttempts(events, 4)).toMatchObject({ rung: 2, easyStreak: 1 });
+  });
+});
+
+describe('weakPieces', () => {
+  const pieces = [{ text: 'A', cue: 'a' }, { text: 'B', cue: 'b' }];
+  const drill = (n: number, marks: [boolean, boolean]) =>
+    attempt('s', n, 'close', detail({ stage: 'pieces', pieceMarks: [{ text: 'A', known: marks[0] }, { text: 'B', known: marks[1] }] }));
+
+  it('treats every piece as weak before any drill', () => {
+    expect(weakPieces([], pieces)).toEqual(pieces);
+  });
+
+  it('needs two Got its in a row; one is not enough', () => {
+    expect(weakPieces([drill(3, [true, false])], pieces).map((p) => p.text)).toEqual(['A', 'B']);
+    expect(weakPieces([drill(3, [true, false]), drill(2, [true, true])], pieces).map((p) => p.text)).toEqual(['B']);
+  });
+
+  it('resets a piece on Not yet', () => {
+    expect(weakPieces([drill(4, [true, true]), drill(3, [false, true]), drill(2, [true, true])], pieces).map((p) => p.text)).toEqual(['A']);
+  });
+
+  it('is empty once every piece has two in a row', () => {
+    expect(weakPieces([drill(3, [true, true]), drill(2, [true, true])], pieces)).toEqual([]);
   });
 });

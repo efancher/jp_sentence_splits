@@ -23,8 +23,11 @@ and possible extensions. This snapshot does not certify a live deployment.
   from past attempts (two easy attempts drop it one rung, never raised
   automatically, learner can choose it). Above the hint rungs sit scaffold
   rungs built from the prep hints: fill one gap, fill several gaps, and for long
-  sentences build it piece by piece (one easy attempt drops a scaffold rung;
-  gap checks are local and informational). Not yet browser-tested. Write checks are interleaved by grammar
+  sentences build it piece by piece (two easy attempts drop a scaffold rung;
+  gap checks are local and informational). Before any whole-sentence writing the
+  card drills each weak piece (3+ located hints, any length): a piece is known
+  after two "Got it" marks in a row (self-marked, `production.stage: 'pieces'`
+  events, no schema change); the chain/gap rungs open once every piece is known. Not yet browser-tested. Write checks are interleaved by grammar
   family, and after an attempt the card can offer up to two variation prompts
   (same pattern, one dimension changed; prep version 2, tagged
   `production.variation`, ignored by placement and timing). Playwright spec

@@ -219,3 +219,53 @@ describe('SentenceProductionCard scaffold rungs', () => {
     expect(screen.getByLabelText('So far')).toHaveTextContent('ちがう');
   });
 });
+
+describe('SentenceProductionCard piece drill', () => {
+  const drillSentence = { id: 's3', japanese: '朝ご飯を食べました。' };
+  const pieces = [{ text: '朝ご飯', cue: 'breakfast' }, { text: '食べ', cue: 'eat' }];
+
+  function renderDrill() {
+    const onEvent = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <SentenceProductionCard
+        sentence={drillSentence}
+        prep={prep}
+        grammar={[]}
+        visitId="v"
+        quietMode={false}
+        weakPieces={pieces}
+        onEvent={onEvent}
+        onClose={onClose}
+      />,
+    );
+    return { onEvent, onClose };
+  }
+
+  it('drills each weak piece, records one self-marked piece event, and holds the sentence back', async () => {
+    const user = userEvent.setup();
+    const { onEvent } = renderDrill();
+    expect(screen.queryByLabelText('Your Japanese')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show this piece' }));
+    await user.click(screen.getByRole('button', { name: 'Got it' }));
+    await user.click(screen.getByRole('button', { name: 'Show this piece' }));
+    await user.click(screen.getByRole('button', { name: 'Not yet' }));
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent.mock.calls[0]![0]).toMatchObject({
+      action: 'production_attempt',
+      outcome: 'close',
+      assessmentSource: 'self',
+      production: { stage: 'pieces', pieceMarks: [{ text: '朝ご飯', known: true }, { text: '食べ', known: false }] },
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('1 marked Got it, 1 not yet');
+    expect(screen.queryByLabelText('Your Japanese')).toBeNull();
+  });
+
+  it('lets the learner skip the drill and write the sentence', async () => {
+    const user = userEvent.setup();
+    const { onEvent } = renderDrill();
+    await user.click(screen.getByRole('button', { name: 'Skip the pieces and write the sentence' }));
+    expect(screen.getByLabelText('Your Japanese')).toBeTruthy();
+    expect(onEvent).not.toHaveBeenCalled();
+  });
+});

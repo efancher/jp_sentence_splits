@@ -146,3 +146,63 @@ export function PieceBuild({
     </div>
   );
 }
+
+
+/**
+ * Stage 1 of the Write check: the sentence's pieces one at a time, each cued by its meaning. The local compare is feedback
+ * only; "Got it" / "Not yet" is the learner's own mark. A piece is known after two Got it marks in a row (across sessions).
+ */
+export function PieceDrill({ pieces, onFinish }: { pieces: Piece[]; onFinish: (marks: { text: string; known: boolean }[]) => void }) {
+  const [index, setIndex] = useState(0);
+  const [marks, setMarks] = useState<{ text: string; known: boolean }[]>([]);
+  const [typed, setTyped] = useState('');
+  const [result, setResult] = useState<'right' | 'wrong' | 'shown' | null>(null);
+  const piece = pieces[index]!;
+
+  function mark(known: boolean) {
+    const next = [...marks, { text: piece.text, known }];
+    setTyped('');
+    setResult(null);
+    if (index + 1 >= pieces.length) onFinish(next);
+    else {
+      setMarks(next);
+      setIndex(index + 1);
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: '0.4rem' }}>
+      <div className="muted">Piece {index + 1} of {pieces.length}: say each part before the whole sentence</div>
+      <div>Write in Japanese: <strong>{piece.cue}</strong></div>
+      <input
+        lang="ja"
+        aria-label="This piece in Japanese"
+        value={typed}
+        onChange={(event) => {
+          setTyped(event.target.value);
+          setResult(null);
+        }}
+      />
+      <div className="row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="primary"
+          disabled={!typed.trim()}
+          onClick={() => setResult(gradeDictation(typed, piece.text).correct ? 'right' : 'wrong')}
+        >
+          Check this piece
+        </button>
+        <button type="button" onClick={() => setResult('shown')}>Show this piece</button>
+      </div>
+      {result === 'right' ? <div role="status">Matches the model.</div> : null}
+      {result === 'wrong' ? <div className="muted" role="status">Not the model&rsquo;s wording. A different valid answer is fine, so judge for yourself.</div> : null}
+      {result === 'shown' || result === 'wrong' ? <div className="jp jp-lg" lang="ja" aria-label="Model piece">{piece.text}</div> : null}
+      {result ? (
+        <div className="row" style={{ gap: '0.5rem' }}>
+          <button type="button" onClick={() => mark(true)}>Got it</button>
+          <button type="button" onClick={() => mark(false)}>Not yet</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

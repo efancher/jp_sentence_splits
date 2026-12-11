@@ -75,8 +75,8 @@ export interface Piece {
 }
 
 /** The sentence in 3-4 consecutive pieces, each starting at a key word; null when it is too short or has too few key words. */
-export function planPieces(japanese: string, hints: readonly ProductionHint[]): Piece[] | null {
-  if (japanese.length < LONG_SENTENCE_CHARS) return null;
+export function planPieces(japanese: string, hints: readonly ProductionHint[], minChars: number = LONG_SENTENCE_CHARS): Piece[] | null {
+  if (japanese.length < minChars) return null;
   const spans = locateHints(japanese, hints);
   if (spans.length < MIN_PIECES) return null;
   let pieces = spans.map((span, index) => ({

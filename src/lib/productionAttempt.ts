@@ -92,6 +92,9 @@ export interface ProductionAttemptDetail {
   startRung?: Rung;
   /** Gaps or pieces whose answer was shown before the learner got them (scaffolded rungs only). */
   scaffoldShown?: number;
+  /** A piece-drill session (not a whole-sentence attempt): the explicit Got it / Not yet mark per piece. Never moves placement or Write check spacing. */
+  stage?: 'pieces';
+  pieceMarks?: { text: string; known: boolean }[];
   /** Set when this was a variation follow-up (one dimension changed); such attempts never move placement or Write check timing. */
   variation?: string;
 }
@@ -105,6 +108,7 @@ export function buildAttemptDetail(input: {
   startRung?: Rung;
   scaffoldShown?: number;
   variation?: string;
+  pieceMarks?: { text: string; known: boolean }[];
 }): ProductionAttemptDetail {
   const { ladder, judged } = input;
   return {
@@ -130,5 +134,6 @@ export function buildAttemptDetail(input: {
     ...(input.startRung !== undefined ? { startRung: input.startRung } : {}),
     ...(input.scaffoldShown ? { scaffoldShown: input.scaffoldShown } : {}),
     ...(input.variation ? { variation: input.variation } : {}),
+    ...(input.pieceMarks ? { stage: 'pieces' as const, pieceMarks: input.pieceMarks } : {}),
   };
 }

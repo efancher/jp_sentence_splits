@@ -24,8 +24,10 @@ export type { Rung };
 
 export const DEFAULT_START_RUNG: Rung = 2;
 export const EASY_STREAK_TO_DROP = 2;
-/** The gap and piece rungs are warm-ups, so one easy attempt is enough to move down from them. */
-export const SCAFFOLD_EASY_STREAK_TO_DROP = 1;
+/** Scaffold rungs need two clean attempts, like the others: the pieces are drilled first, so this is not a quick warm-up. */
+export const SCAFFOLD_EASY_STREAK_TO_DROP = 2;
+/** A piece counts as known after this many consecutive explicit Got it marks. */
+export const PIECE_KNOWN_STREAK = 2;
 export const FIRST_SCAFFOLD_RUNG: Rung = 3;
 
 export const RUNG_LABELS: Record<Rung, string> = {
@@ -69,7 +71,7 @@ type AttemptEvent = Pick<SentenceLearningEvent, 'timestamp' | 'outcome' | 'produ
 /** `topRung` is the highest rung this sentence can start at (see `topRungFor`); sentences with no gaps to blank stay at 2. */
 export function placementFromAttempts(attempts: readonly AttemptEvent[], topRung: Rung = DEFAULT_START_RUNG): ProductionPlacement {
   // Variation follow-ups practise a changed sentence, so they say nothing about this one.
-  const sorted = [...attempts].filter((event) => event.production && !event.production.variation).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const sorted = [...attempts].filter((event) => event.production && !event.production.variation && event.production.stage !== 'pieces').sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   let rung: Rung = topRung;
   let streak = 0;
   for (const event of sorted) {
@@ -135,7 +137,8 @@ export function sentencesDueForWriteCheck(
   for (const [sentenceId, list] of bySentence) {
     if (!list.some((event) => event.action === 'walkthrough_completed')) continue;
     const sorted = [...list].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-    const attempts = sorted.filter((event) => event.action === 'production_attempt');
+    // Piece-drill sessions are contact but not whole-sentence attempts: they never lengthen the gap.
+    const attempts = sorted.filter((event) => event.action === 'production_attempt' && event.production?.stage !== 'pieces');
     let streak = 0;
     let streakDay: string | undefined;
     for (const attempt of attempts) {
@@ -155,13 +158,23 @@ export function sentencesDueForWriteCheck(
       overdueDays: daysSinceContact - gap,
       daysSinceContact,
       neededHelpLast: attempts.length > 0 && attempts[attempts.length - 1]!.outcome === 'needed_help',
-      neverAttempted: attempts.length === 0,
+      neverAttempted: attempts.length === 0 && !sorted.some((event) => event.production?.stage === 'pieces'),
       rung: placementFromAttempts(attempts).rung,
     });
   }
   return due.sort(
     (a, b) => Number(b.neededHelpLast) - Number(a.neededHelpLast) || b.overdueDays - a.overdueDays || a.sentenceId.localeCompare(b.sentenceId),
   );
+}
+
+/** The pieces still weak: fewer than PIECE_KNOWN_STREAK consecutive Got it marks at the end of their history. */
+export function weakPieces<T extends { text: string }>(events: readonly Pick<SentenceLearningEvent, 'timestamp' | 'production'>[], pieces: readonly T[]): T[] {
+  const sorted = [...events].filter((event) => event.production?.stage === 'pieces').sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const streak = new Map<string, number>();
+  for (const event of sorted) {
+    for (const mark of event.production?.pieceMarks ?? []) streak.set(mark.text, mark.known ? (streak.get(mark.text) ?? 0) + 1 : 0);
+  }
+  return pieces.filter((piece) => (streak.get(piece.text) ?? 0) < PIECE_KNOWN_STREAK);
 }
 
 export function writeCheckReason(due: WriteCheckDue): string {

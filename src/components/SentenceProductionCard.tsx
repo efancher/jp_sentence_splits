@@ -6,6 +6,7 @@ import type { AssistBackend } from '../lib/assistRun';
 import {
   SELF_RATING_LABELS,
   SELF_RATING_OUTCOME,
+  EMPTY_LADDER,
   buildAttemptDetail,
   grammarHintLines,
   revealNext,
@@ -18,9 +19,9 @@ import { runProductionJudge, type JudgeAsk } from '../lib/productionJudgeRun';
 import type { CombinedJudgement, JudgeVerdict } from '../lib/productionJudge';
 import { RUNG_LABELS, rungLadder, type Rung } from '../lib/productionPlacement';
 import type { ProductionPrep, ProductionVariation } from '../lib/productionPrep';
-import { availableRungs, clampRung, planGaps, planPieces } from '../lib/productionScaffold';
+import { availableRungs, clampRung, planGaps, planPieces, type Piece } from '../lib/productionScaffold';
 
-import { GapFill, PieceBuild } from './ProductionScaffoldPanels';
+import { GapFill, PieceBuild, PieceDrill } from './ProductionScaffoldPanels';
 
 import type { LessonEventInput } from './TargetLessonCard';
 
@@ -52,6 +53,8 @@ type CardProps = {
   visitId: string;
   quietMode: boolean;
   startRung?: Rung;
+  /** Pieces still weak (fewer than two Got it marks in a row): drilled one by one before any whole-sentence writing. */
+  weakPieces?: Piece[];
   judge?: JudgeAsk;
   onEvent: (event: LessonEventInput) => void;
   onClose: () => void;
@@ -64,6 +67,49 @@ type CardProps = {
 export function SentenceProductionCard(props: CardProps) {
   const [variant, setVariant] = useState<ProductionVariation | null>(null);
   const variations = props.prep.variations ?? [];
+  const [skippedDrill, setSkippedDrill] = useState(false);
+  const [drilled, setDrilled] = useState<{ known: number; weak: number } | null>(null);
+  const drillPieces = props.weakPieces ?? [];
+  if (!variant && drilled) {
+    return (
+      <section className="panel stack" aria-label="Write it in Japanese" style={{ gap: '0.5rem' }}>
+        <strong>Pieces done</strong>
+        <div role="status">
+          {drilled.known} marked Got it, {drilled.weak} not yet. A piece counts as known after two Got its in a row, and the whole sentence opens once every piece is known.
+        </div>
+        <div><button type="button" className="primary" onClick={props.onClose}>Done for now</button></div>
+      </section>
+    );
+  }
+  if (!variant && drillPieces.length > 0 && !skippedDrill) {
+    return (
+      <section className="panel stack" aria-label="Write it in Japanese" style={{ gap: '0.5rem' }}>
+        <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+          <strong>Write it in Japanese: the pieces first</strong>
+          <button type="button" onClick={props.onClose}>Back to the walkthrough</button>
+        </div>
+        <div lang="en"><strong>{props.prep.prompt}</strong></div>
+        <PieceDrill
+          pieces={drillPieces}
+          onFinish={(marks) => {
+            const known = marks.filter((m) => m.known).length;
+            props.onEvent({
+              id: createId('sl_event'),
+              visitId: props.visitId,
+              action: 'production_attempt',
+              sentenceId: props.sentence.id,
+              outcome: known === marks.length ? 'got_it' : 'close',
+              assessmentSource: 'self',
+              quietMode: props.quietMode,
+              production: buildAttemptDetail({ prepVersion: props.prep.version, ladder: EMPTY_LADDER, tries: 1, pieceMarks: marks }),
+            });
+            setDrilled({ known, weak: marks.length - known });
+          }}
+        />
+        <div><button type="button" onClick={() => setSkippedDrill(true)}>Skip the pieces and write the sentence</button></div>
+      </section>
+    );
+  }
   if (variant) {
     const next = variations.find((v) => v.dimension !== variant.dimension);
     return (
