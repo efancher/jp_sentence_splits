@@ -210,7 +210,8 @@ describe('ReaderPage (always-available chapter read-along)', () => {
     expect(panel).toHaveTextContent('Automatic draft');
     expect(panel).toHaveTextContent('Step 1 of');
     // Adjust itself needs a real Blob size, which fake-indexeddb drops; the walkthrough mounts the same NativeAudioButton.
-    expect(within(panel).getByRole('button', { name: /Play native sentence recording/ })).toBeInTheDocument();
+    // Clips load in the background after the page renders, so wait for the button.
+    expect(await within(panel).findByRole('button', { name: /Play native sentence recording/ })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(panel).toHaveTextContent('Step 2 of');
 
