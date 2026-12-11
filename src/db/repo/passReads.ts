@@ -238,6 +238,40 @@ export async function readSentenceAudioForSentences(sentenceIds: readonly string
   return (await table.bulkGet(clipIds)).filter((clip): clip is SentenceAudio => Boolean(clip));
 }
 
+/** A clip's id and sentence, read from the `sentenceId` index alone (no Blob is touched). */
+export interface SentenceAudioKey {
+  id: string;
+  sentenceId: string;
+}
+
+/**
+ * Which clips exist for `sentenceIds`, without reading any Blob. The Reader lists these first (cheap, reactive)
+ * and then fetches the rows themselves a few at a time with `readSentenceAudioByIds`, so one congested
+ * IndexedDB queue can no longer hold the whole episode's audio hostage behind a single huge read.
+ */
+export async function readSentenceAudioKeys(sentenceIds: readonly string[]): Promise<SentenceAudioKey[]> {
+  if (sentenceIds.length === 0) return [];
+  const table = getDb().sentenceAudio;
+  const keys: SentenceAudioKey[] = [];
+  if (sentenceIds.length <= SMALL_TABLE_ANY_OF_LIMIT) {
+    await table.where('sentenceId').anyOf(sentenceIds as string[]).eachKey((sentenceId, cursor) => {
+      keys.push({ id: cursor.primaryKey as string, sentenceId: sentenceId as string });
+    });
+    return keys;
+  }
+  const wanted = new Set(sentenceIds);
+  await table.orderBy('sentenceId').eachKey((sentenceId, cursor) => {
+    if (wanted.has(sentenceId as string)) keys.push({ id: cursor.primaryKey as string, sentenceId: sentenceId as string });
+  });
+  return keys;
+}
+
+/** The clip rows (Blobs included) for these ids: one `bulkGet`, so keep batches small. */
+export async function readSentenceAudioByIds(ids: readonly string[]): Promise<SentenceAudio[]> {
+  if (ids.length === 0) return [];
+  return (await getDb().sentenceAudio.bulkGet(ids as string[])).filter((clip): clip is SentenceAudio => Boolean(clip));
+}
+
 /** Rows of a small table whose `index` value is in `keys`: `anyOf` for a few keys, one table read otherwise. */
 export async function readRowsByKeys<T, TInsert>(table: Table<T, string, TInsert>, index: keyof T & string, keys: readonly string[]): Promise<T[]> {
   if (keys.length === 0) return [];

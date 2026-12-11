@@ -50,7 +50,7 @@ import { SentenceWalkthrough, walkthroughChunks } from '../components/SentenceWa
 import { glossesFromWords } from '../lib/chunkGlosses';
 import { mergeChapterConstructionDrafts, mergeChapterWalkthroughs } from '../lib/contextWalkthrough';
 import { WordGlossList, type CompareAids } from '../components/TargetLessonCard';
-import { ensureDefaultBookChapter, getDb, getEpisodeFocus, getSavedWordStatus, getReaderEvidenceLevels, getStrengthKnownExpressions, readRowsByKeys, readSentenceAudioForSentences, listSentenceLearningEvents, logGlossDecision, logSentenceLearningEvent, resetSentenceWalkthrough, ensureVocabularyItem, getWordMeaningCheckTarget, getReadingCheckTarget, READER_STRENGTH_CACHE_MS, readSettings, updateSettings, withoutUnseenAiLinks, loadOtherWordContexts } from '../db/repository';
+import { ensureDefaultBookChapter, getDb, getEpisodeFocus, getSavedWordStatus, getReaderEvidenceLevels, getStrengthKnownExpressions, readRowsByKeys, readSentenceAudioKeys, readSentenceAudioByIds, listSentenceLearningEvents, logGlossDecision, logSentenceLearningEvent, resetSentenceWalkthrough, ensureVocabularyItem, getWordMeaningCheckTarget, getReadingCheckTarget, READER_STRENGTH_CACHE_MS, readSettings, updateSettings, withoutUnseenAiLinks, loadOtherWordContexts } from '../db/repository';
 import type { WordContext } from '../lib/wordContexts';
 import { registerReportContext } from '../lib/reportContext';
 import type { BookSentence, Sentence, SentenceAudio, StructureDraftChunk } from '../domain/types';
@@ -81,6 +81,8 @@ const ShadowWorkspace = lazy(() => import('./ShadowPage').then((module) => ({ de
  */
 const READER_LAYOUT_KEY = 'satori-glossbook:reader-layout';
 const NO_AUDIO_ROWS: SentenceAudio[] = [];
+/** Clips read per IndexedDB request: small enough that one slow read never holds the whole episode. */
+const AUDIO_BATCH = 6;
 
 export function ReaderPage() {
   // `word` is set on a Word check moved to a sentence the learner hasn't studied (/check/:sentenceId/:word).
@@ -357,26 +359,59 @@ export function ReaderPage() {
   }, [selectedId, loadedData]);
 
   // Clip blobs are the heaviest read on this page, so they load on their own: the text renders
-  // without waiting for them, and an audio change doesn't re-run the whole data query.
+  // without waiting for them, and an audio change doesn't re-run the whole data query. Which clips exist is
+  // a cheap index-only read; the rows themselves (Blobs) then arrive a few at a time, the focused sentence's
+  // first, so a congested IndexedDB (a big sync pull) delays the far end of the episode instead of all of it.
   const audioSentenceKey = (loadedData?.rows ?? []).map((row) => row.sentence.id).join(',');
-  const loadedAudioRows =
-    useLiveQuery(async () => {
-      if (!audioSentenceKey) return undefined; // rows not loaded yet: stay "unloaded", not "no audio"
-      const timer = stepTimer('reader.audio');
+  const audioKeys = useLiveQuery(async () => {
+    if (!audioSentenceKey) return undefined; // rows not loaded yet: stay "unloaded", not "no audio"
+    return readSentenceAudioKeys(audioSentenceKey.split(','));
+  }, [audioSentenceKey]);
+  const [audioById, setAudioById] = useState<ReadonlyMap<string, SentenceAudio>>(new Map());
+  const priorityAudioSentencesRef = useRef<string[]>([]);
+  priorityAudioSentencesRef.current = [selectedId, lessonSentenceId].filter((id): id is string => Boolean(id));
+  useEffect(() => {
+    if (!audioKeys) return;
+    let cancelled = false;
+    const live = new Set(audioKeys.map((key) => key.id));
+    setAudioById((prev) => {
+      const kept = [...prev].filter(([id]) => live.has(id));
+      return kept.length === prev.size ? prev : new Map(kept);
+    });
+    if (audioKeys.length === 0) {
+      setAudioLoaded(true);
+      return;
+    }
+    const priority = new Set(priorityAudioSentencesRef.current);
+    const ordered = [...audioKeys].sort((a, b) => Number(priority.has(b.sentenceId)) - Number(priority.has(a.sentenceId)));
+    const timer = stepTimer('reader.audio');
+    timer.count('clips', ordered.length);
+    void (async () => {
       try {
-        const sentenceIds = audioSentenceKey.split(',');
-        timer.count('sentences', sentenceIds.length);
-        const clips = await watchSlowOperation('clip audio load', readSentenceAudioForSentences(sentenceIds));
-        timer.count('clips', clips.length);
-        return clips;
+        for (let at = 0; at < ordered.length && !cancelled; at += AUDIO_BATCH) {
+          const batch = ordered.slice(at, at + AUDIO_BATCH).map((key) => key.id);
+          const clips = await watchSlowOperation('clip audio load', readSentenceAudioByIds(batch));
+          if (cancelled) return;
+          setAudioById((prev) => {
+            const next = new Map(prev);
+            for (const clip of clips) next.set(clip.id, clip);
+            return next;
+          });
+          if (at === 0) setAudioLoaded(true); // the walkthrough's own clips come first
+          // Let taps and other reads in between batches rather than queueing the next one straight behind.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
       } finally {
         timer.done();
       }
-    }, [audioSentenceKey]);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [audioKeys]);
+  const audioSentenceIds = useMemo(() => (audioKeys ? new Set(audioKeys.map((key) => key.sentenceId)) : undefined), [audioKeys]);
+  const loadedAudioRows = useMemo(() => (audioKeys ? [...audioById.values()] : undefined), [audioKeys, audioById]);
   const audioRows = loadedAudioRows ?? NO_AUDIO_ROWS;
-  useEffect(() => {
-    if (loadedAudioRows) setAudioLoaded(true);
-  }, [loadedAudioRows]);
 
   const openedLessonRef = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -544,7 +579,7 @@ export function ReaderPage() {
     }
     if (kind === 'dictate' || kind === 'tiles') {
       let hasAudio = knownHasAudio;
-      if (hasAudio === undefined && loadedAudioRows?.some((audio) => audio.sentenceId === sentence.id)) hasAudio = true;
+      if (hasAudio === undefined && audioSentenceIds?.has(sentence.id)) hasAudio = true;
       if (hasAudio === undefined) {
         // Not in the loaded clips: they may still be loading, or belong to the previous chapter after a route
         // change (a stale list would wrongly report none), so count them directly.
@@ -763,7 +798,7 @@ export function ReaderPage() {
           recordWordFeedback(sentence.id, tappedWord.visitId, word, facet, facet === 'reading' ? hidden.readingHidden : hidden.meaningHidden, outcome)
         }
         onShadowPhrase={
-          loadedAudioRows?.some((audio) => audio.sentenceId === sentence.id) && !settings?.quietMode
+          audioSentenceIds?.has(sentence.id) && !settings?.quietMode
             ? () => {
                 // The shadowing tool opens on this word's phrase; its ratings log under the same visit as the word feedback.
                 native.stop();

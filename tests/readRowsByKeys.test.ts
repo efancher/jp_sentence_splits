@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { resetDbForTests } from '../src/db/database';
-import { getDb, readRowsByKeys, readSentenceAudioForSentences } from '../src/db/repository';
+import { getDb, readRowsByKeys, readSentenceAudioByIds, readSentenceAudioForSentences, readSentenceAudioKeys } from '../src/db/repository';
 
 async function seedBlock(count: number) {
   const now = new Date().toISOString();
@@ -91,5 +91,18 @@ describe('readSentenceAudioForSentences', () => {
 
   it('returns nothing for no ids', async () => {
     expect(await readSentenceAudioForSentences([])).toEqual([]);
+  });
+
+  it('lists clip keys without Blobs, then fetches rows by id, matching the one-shot read', async () => {
+    for (const ids of [['sent_1', 'sent_5', 'sent_3'], Array.from({ length: 400 }, (_, i) => `sent_${i}`)]) {
+      const keys = await readSentenceAudioKeys(ids);
+      expect(keys.every((key) => Object.keys(key).sort().join() === 'id,sentenceId')).toBe(true);
+      const rows = await readSentenceAudioByIds(keys.map((key) => key.id));
+      const expected = await readSentenceAudioForSentences(ids);
+      expect(rows.map((row) => row.id).sort()).toEqual(expected.map((row) => row.id).sort());
+      expect(keys.find((key) => key.id === 'audio_5_1')?.sentenceId ?? 'sent_5').toBe('sent_5');
+    }
+    expect(await readSentenceAudioKeys([])).toEqual([]);
+    expect(await readSentenceAudioByIds(['missing', 'audio_1_0'])).toHaveLength(1);
   });
 });
