@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { resetDbForTests } from '../src/db/database';
-import { getDb, moveChapterToBook } from '../src/db/repository';
+import { getDb, miningImportId, moveChapterToBook } from '../src/db/repository';
 import type { Book, BookChapter, BookSentence } from '../src/domain/types';
 import { createId } from '../src/lib/ids';
 
@@ -77,5 +77,23 @@ describe('moveChapterToBook', () => {
     await db.books.bulkPut([book('a', 'A', [{ id: 'c', title: 'C', position: 0 }]), book('b', 'B')]);
     await expect(moveChapterToBook({ sourceBookId: 'a', chapterId: 'c', targetBookId: 'a' })).rejects.toThrow();
     await expect(moveChapterToBook({ sourceBookId: 'a', chapterId: 'nope', targetBookId: 'b' })).rejects.toThrow();
+  });
+
+  it('refuses to move an episode whose import is still running', async () => {
+    const db = getDb();
+    await db.books.bulkPut([book('a', 'A', [{ id: 'c', title: 'C', position: 0, sourceId: 'src-c' }]), book('b', 'B')]);
+    const now = new Date().toISOString();
+    await db.miningImports.put({
+      id: miningImportId('src-c'),
+      sourceId: 'src-c',
+      sourceType: 'podcast',
+      title: 'C',
+      status: 'mining',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await expect(moveChapterToBook({ sourceBookId: 'a', chapterId: 'c', targetBookId: 'b' })).rejects.toThrow(/still being imported/);
+    await db.miningImports.update(miningImportId('src-c'), { status: 'committed' });
+    await expect(moveChapterToBook({ sourceBookId: 'a', chapterId: 'c', targetBookId: 'b' })).resolves.toBeTruthy();
   });
 });

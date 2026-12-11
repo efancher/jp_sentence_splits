@@ -85,6 +85,7 @@ export * from './repo/evidenceFoundation';
 export * from './repo/progressReports';
 export * from './repo/settingsWrites';
 import { updateSettings } from './repo/settingsWrites';
+import { miningImportId } from './repo/miningImports';
 export * from './repo/passReads';
 export * from './repo/alignmentCaches';
 export * from './repo/contextDiversity';
@@ -1998,6 +1999,12 @@ async function attachSentencesToChapterForImport(
   const db = getDb();
   const timestamp = nowIso();
   await db.transaction('rw', db.bookSentences, db.books, async () => {
+    // A chapter the book no longer has (moved or deleted mid-import) would
+    // strand these rows where the reader can't show them; fail loudly instead.
+    const targetBook = await db.books.get(bookId);
+    if (!targetBook || !(targetBook.chapters ?? []).some((chapter) => chapter.id === chapterId)) {
+      throw new Error('The chapter this import targets no longer exists in the book (was it moved or deleted?).');
+    }
     const memberships = await db.bookSentences.where('bookId').equals(bookId).toArray();
     const rowsBySentence = new Map<string, BookSentence[]>();
     for (const item of memberships) {
@@ -2475,6 +2482,9 @@ export async function mergeBookIntoChapter(options: {
  * duplicated (the target's copy wins and the source membership is dropped).
  * Mining-import tracking and AI extras that name the chapter are repointed.
  */
+/** Mining jobs expire on the box within 48h, so an older unfinished import no longer blocks a move. */
+const PENDING_IMPORT_MOVE_BLOCK_MS = 48 * 60 * 60 * 1000;
+
 export async function moveChapterToBook(options: {
   sourceBookId: string;
   chapterId: string;
@@ -2502,6 +2512,21 @@ export async function moveChapterToBook(options: {
       if (!target) throw new Error('Target book not found');
       const chapter = (source.chapters ?? []).find((item) => item.id === chapterId);
       if (!chapter) throw new Error('Chapter not found in the source book');
+
+      // An import still clipping this episode will commit its sentences against
+      // the book/chapter ids it recorded, stranding them once the chapter moves.
+      if (chapter.sourceId) {
+        const pending = await db.miningImports.get(miningImportId(chapter.sourceId));
+        if (
+          pending &&
+          (pending.status === 'mining' || pending.status === 'ready') &&
+          Date.now() - new Date(pending.updatedAt).getTime() < PENDING_IMPORT_MOVE_BLOCK_MS
+        ) {
+          throw new Error(
+            'This episode is still being imported. Wait for the import to finish before moving it to another book.',
+          );
+        }
+      }
 
       const [sourceMemberships, targetMemberships] = await Promise.all([
         db.bookSentences.where('bookId').equals(sourceBookId).sortBy('position'),
