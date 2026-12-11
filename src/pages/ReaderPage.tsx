@@ -1173,11 +1173,21 @@ export function ReaderPage() {
     <div className="stack">
       <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
-          <h2 style={{ margin: 0 }}>{chapter ? chapter.title : book.title}</h2>
-          {chapter ? <p className="muted" style={{ margin: 0 }}>{book.title}</p> : null}
+          <h2 style={{ margin: 0 }}>{chapter ? chapter.title : chapterId ? 'Sentences without an episode' : book.title}</h2>
+          {chapter || chapterId ? <p className="muted" style={{ margin: 0 }}>{book.title}</p> : null}
         </div>
         <Link to={`/books/${bookId}`}>Back to book</Link>
       </div>
+      {chapterId && !chapter ? (
+        <p className="muted" role="status" style={{ margin: 0 }}>
+          This episode is no longer listed in the book, so these sentences are shown on their own. They can be moved into an episode from the book page.
+        </p>
+      ) : null}
+      {lessonSentenceId && lessonChapterId !== undefined && rows.length > 0 && !rows.some((row) => row.sentence.id === lessonSentenceId) ? (
+        <p className="muted" role="status" style={{ margin: 0 }}>
+          That sentence isn&rsquo;t in this {chapter ? 'episode' : 'book'}&rsquo;s list, so it can&rsquo;t be opened here.
+        </p>
+      ) : null}
       <p className="muted" style={{ margin: 0 }}>
         Just for comprehensible-input practice — not scored, not scheduled.
         Play through and see how much you can follow.
