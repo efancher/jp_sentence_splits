@@ -91,7 +91,7 @@ export function ReaderPage() {
   const navigate = useNavigate();
   // /books/:bookId/check/:sentenceId (planner Word check step) and /recall/:sentenceId (Read check step) open that
   // sentence's tool, not its walkthrough.
-  const pathname = useLocation().pathname;
+  const { pathname, search } = useLocation();
   const isWordCheckRoute = pathname.includes('/check/');
   const isGrammarCheckRoute = pathname.includes('/grammar-check/');
   const isReadCheckRoute = pathname.includes('/recall/');
@@ -113,6 +113,23 @@ export function ReaderPage() {
     [bookId, lessonSentenceId],
   );
   const chapterId = searchParams.get('chapter') || lessonChapterId || undefined;
+  // A planner step stores the book it was planned against; if the sentence has since moved to another book
+  // (e.g. an episode move or repair), follow it there instead of opening a book that doesn't hold it.
+  const movedToBookId = useLiveQuery(
+    async () => {
+      if (!lessonSentenceId) return null;
+      const db = getDb();
+      const here = await db.bookSentences.where('[bookId+sentenceId]').equals([bookId, lessonSentenceId]).first();
+      if (here) return null;
+      const elsewhere = await db.bookSentences.where('sentenceId').equals(lessonSentenceId).first();
+      return elsewhere && elsewhere.bookId !== bookId ? elsewhere.bookId : null;
+    },
+    [bookId, lessonSentenceId],
+  );
+  useEffect(() => {
+    if (!movedToBookId) return;
+    navigate(`${pathname.replace(`/books/${bookId}/`, `/books/${movedToBookId}/`)}${search}`, { replace: true });
+  }, [movedToBookId, bookId, pathname, search, navigate]);
   const native = useNativeAudio();
   const settings = useLiveQuery(() => readSettings(), []);
   const [displayMode, setDisplayModeState] = useState<ReaderTextMode>(() => storedTextMode() ?? 'new');
