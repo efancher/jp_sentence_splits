@@ -28,9 +28,9 @@ export function shouldAutoReport(timing: PageTiming, log: AutoReportLog, now: Da
   );
 }
 
-export function loadAutoReportLog(): AutoReportLog {
+export function loadAutoReportLog(storageKey: string = STORAGE_KEY): AutoReportLog {
   try {
-    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(STORAGE_KEY);
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(storageKey);
     const parsed = raw ? (JSON.parse(raw) as AutoReportLog) : null;
     return parsed && Array.isArray(parsed.sent) ? parsed : { sent: [] };
   } catch {
@@ -38,9 +38,9 @@ export function loadAutoReportLog(): AutoReportLog {
   }
 }
 
-export function saveAutoReportLog(log: AutoReportLog): void {
+export function saveAutoReportLog(log: AutoReportLog, storageKey: string = STORAGE_KEY): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sent: log.sent.slice(-20) }));
+    localStorage.setItem(storageKey, JSON.stringify({ sent: log.sent.slice(-20) }));
   } catch {
     // Private mode/quota: worst case a report repeats after a reload.
   }
@@ -56,13 +56,13 @@ const handled = new Set<string>();
 export async function maybeAutoReport(
   timing: PageTiming,
   file: (note: string) => Promise<void>,
-  options: { visible?: boolean; now?: Date } = {},
+  options: { visible?: boolean; now?: Date; storageKey?: string } = {},
 ): Promise<boolean> {
   if (handled.has(timing.at)) return false;
   handled.add(timing.at);
   // A backgrounded iOS page is suspended, so a long "load" there says nothing.
   if (options.visible === false) return false;
-  const log = loadAutoReportLog();
+  const log = loadAutoReportLog(options.storageKey);
   const now = options.now ?? new Date();
   if (!shouldAutoReport(timing, log, now)) return false;
   const seconds = Math.round(timing.ms / 1000);
@@ -71,7 +71,7 @@ export async function maybeAutoReport(
   } catch {
     return false;
   }
-  saveAutoReportLog({ sent: [...log.sent, { path: timing.path, at: now.toISOString() }] });
+  saveAutoReportLog({ sent: [...log.sent, { path: timing.path, at: now.toISOString() }] }, options.storageKey);
   return true;
 }
 

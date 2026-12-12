@@ -1,7 +1,7 @@
 // Auto-report a slow session-planning run ("+N min" / "Replan fresh"). The planner's own timing text only exists
 // once a pass finishes, so a run the learner kills leaves nothing; this files a report while it is still running
 // (naming the step it is stuck in, plus what sync was doing) and another with the full timings if it ever finishes.
-// Shares the slow-page report table and rate limits.
+// Shares the slow-page report table but keeps its own daily budget, so slow-page reports cannot starve it.
 
 import { maybeAutoReport } from './autoSlowReport';
 
@@ -26,7 +26,7 @@ async function file(key: string, ms: number, note: string, body: Record<string, 
         conflictRecordId: key,
       });
     },
-    { visible: typeof document === 'undefined' || document.visibilityState === 'visible' },
+    { visible: typeof document === 'undefined' || document.visibilityState === 'visible', storageKey: 'autoPlannerReports:v1' },
   );
 }
 
