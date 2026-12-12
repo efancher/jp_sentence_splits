@@ -70,3 +70,20 @@ describe('rungs', () => {
     expect(clampRung(1, short, shortHints)).toBe(1);
   });
 });
+
+describe('planPieces cues', () => {
+  it('names unglossed content inside a piece so the cue matches what is checked', () => {
+    const sentence = 'ケーキは、日本ではクリームといちごをたくさん使ったものが人気です。';
+    const hints = [
+      { japanese: 'ケーキは', meaning: 'as for cake (topic marker)' },
+      { japanese: 'クリーム', meaning: 'cream' },
+      { japanese: 'いちご', meaning: 'strawberries' },
+      { japanese: '人気', meaning: 'popular' },
+    ];
+    const pieces = planPieces(sentence, hints)!;
+    expect(pieces.map((piece) => piece.text).join('')).toBe(sentence);
+    expect(pieces[0]!.text).toBe('ケーキは、日本では');
+    expect(pieces[0]!.cue).toContain('日本では');
+    expect(pieces[1]!.cue).not.toContain('plus');
+  });
+});

@@ -83,16 +83,48 @@ export function planPieces(japanese: string, hints: readonly ProductionHint[], m
     start: index === 0 ? 0 : span.start,
     end: index === spans.length - 1 ? japanese.length : spans[index + 1]!.start,
     cues: [span.meaning],
+    spans: [span],
   }));
   const size = (index: number) => pieces[index]!.end - pieces[index]!.start + pieces[index + 1]!.end - pieces[index + 1]!.start;
   while (pieces.length > MAX_PIECES) {
     // Merge the shortest adjacent pair.
     let best = 0;
     for (let index = 1; index < pieces.length - 1; index += 1) if (size(index) < size(best)) best = index;
-    const merged = { start: pieces[best]!.start, end: pieces[best + 1]!.end, cues: [...pieces[best]!.cues, ...pieces[best + 1]!.cues] };
+    const merged = {
+      start: pieces[best]!.start,
+      end: pieces[best + 1]!.end,
+      cues: [...pieces[best]!.cues, ...pieces[best + 1]!.cues],
+      spans: [...pieces[best]!.spans, ...pieces[best + 1]!.spans],
+    };
     pieces = [...pieces.slice(0, best), merged, ...pieces.slice(best + 2)];
   }
-  return pieces.map((piece) => ({ text: japanese.slice(piece.start, piece.end), cue: piece.cues.join(', ') }));
+  return pieces.map((piece) => {
+    const extra = unglossedText(japanese, piece.start, piece.end, piece.spans);
+    const cue = piece.cues.join(', ');
+    // The piece is checked against its whole text, so the cue must account for all of it.
+    return { text: japanese.slice(piece.start, piece.end), cue: extra.length > 0 ? `${cue} (plus ${extra.join(' ')}, shown as given)` : cue };
+  });
+}
+
+const PUNCTUATION_ONLY = /^[\s、。，．,.!?！？「」『』（）()・…ー〜~]*$/;
+const HIRAGANA_ONLY = /^[ぁ-ゟ]*$/;
+/** Hiragana stretches up to this long are taken to be particles or endings the learner can supply without a cue. */
+const MAX_UNCUED_KANA = 3;
+
+/** Stretches of `[start, end)` that no hint glosses and that are more than punctuation or a short particle (e.g. an unhinted noun). */
+function unglossedText(japanese: string, start: number, end: number, spans: readonly HintSpan[]): string[] {
+  const found: string[] = [];
+  let cursor = start;
+  const check = (to: number) => {
+    const text = japanese.slice(cursor, to).replace(/^[、。，．,\s]+|[、。，．,\s]+$/g, '');
+    if (!PUNCTUATION_ONLY.test(text) && !(HIRAGANA_ONLY.test(text) && text.length <= MAX_UNCUED_KANA)) found.push(text);
+  };
+  for (const span of spans) {
+    if (span.start > cursor) check(span.start);
+    cursor = Math.max(cursor, span.end);
+  }
+  if (cursor < end) check(end);
+  return found;
 }
 
 /** The highest rung this sentence can start at: 5 when it can be built in pieces, 4 when it has a gap to fill, else 2. */
