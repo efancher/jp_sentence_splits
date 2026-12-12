@@ -5,12 +5,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { DailyPracticePanel } from '../components/DailyPracticePanel';
 import { readSettings } from '../db/database';
 import { getSyncProgress, subscribeSyncProgress } from '../sync/progress';
+import { watchSlowPlanning } from '../lib/plannerSlowReport';
 import {
   addMinutesToTodaySession,
   computeLearningBalance,
   deleteTodayPlannerSession,
   replanTodayPlannerSession,
   explainWeakWordRevisits,
+  describePlannerProgress,
   getLastPlannerTiming,
   warmPlannerReads,
   getEarlierOpenPlannerSession,
@@ -115,6 +117,16 @@ function WeakWordRevisitExplainer() {
   );
 }
 
+/** What a slow-planning report carries besides the planner's own steps: whether sync was competing for IndexedDB. */
+const plannerReportSources = {
+  describeProgress: describePlannerProgress,
+  lastTiming: getLastPlannerTiming,
+  syncState: () => {
+    const { running, stage, pushTotal, pushDone, pullPages, pullEvents, lastCycle } = getSyncProgress();
+    return { running, stage, pushTotal, pushDone, pullPages, pullEvents, lastCycleMs: lastCycle?.totalMs ?? null };
+  },
+};
+
 export function HomePage() {
   const navigate = useNavigate();
   const [addingMinutes, setAddingMinutes] = useState<number | null>(null);
@@ -163,7 +175,7 @@ export function HomePage() {
     const tapped = performance.now();
     try {
       const now = new Date();
-      await addMinutesToTodaySession(minutes, now, customSplit ?? undefined);
+      await watchSlowPlanning(`add-${minutes}`, addMinutesToTodaySession(minutes, now, customSplit ?? undefined), plannerReportSources);
       if (customSplit) await updateSettings({ sessionAllocation: customSplit });
       setPlannerTiming(`Tap to done ${Math.round(performance.now() - tapped)} ms\n${getLastPlannerTiming()}`);
     } finally {
@@ -175,7 +187,11 @@ export function HomePage() {
     setReplanning(true);
     const tapped = performance.now();
     try {
-      await replanTodayPlannerSession(dailyBudgetMinutes, new Date(), customSplit ?? undefined);
+      await watchSlowPlanning(
+        'replan',
+        replanTodayPlannerSession(dailyBudgetMinutes, new Date(), customSplit ?? undefined),
+        plannerReportSources,
+      );
       if (customSplit) await updateSettings({ sessionAllocation: customSplit });
       setPlannerTiming(`Replan ${Math.round(performance.now() - tapped)} ms (no cached reads)\n${getLastPlannerTiming()}`);
     } finally {

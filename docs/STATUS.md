@@ -571,6 +571,10 @@ suites; real-Postgres checks also run on relevant pull requests.
   the next slice while more than 150 mutations are queued (waiting at most 2 minutes per
   run), and Home's "Adding…" button shows "sync busy: N left" during a large push. Not yet
   confirmed on the device; the underlying slow `anyOf` lookups (115 s in one probe) remain open.
+  A later slow run started with sync already idle, so the backlog is not the whole story. A
+  "+N min" / "Replan fresh" run still going after 45 s now files a `planner_timing` sync-issue
+  report naming the running step and the sync state (`src/lib/plannerSlowReport.ts`), and a
+  second one with the full per-step timings if it finishes; read them from /issues.
 
 - **Slow Reader/book pages during sync (2026-12-11):** auto-reports from 2026-12-10 showed
   20-127 s loads with `reader.audio` never finishing. Two source changes, not yet confirmed

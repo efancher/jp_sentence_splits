@@ -51,6 +51,22 @@ export function getLastPlannerTiming(): string {
   return lastPlannerTiming;
 }
 
+/** The pass in flight (steps finished so far and the one running), so a pass that never finishes can still be reported. */
+let plannerLive: { started: number; rows: { step: string; ms: number }[]; running: { step: string; begin: number } | null; trace: Map<string, { ms: number; count: number; rows: number }> } | null = null;
+
+/** Where the planning pass in flight is: finished steps, the running step and its elapsed time. Empty when no pass runs. */
+export function describePlannerProgress(): string {
+  if (!plannerLive) return '';
+  const now = performance.now();
+  const lines = [`planning pass running ${Math.round(now - plannerLive.started)} ms`];
+  if (plannerLive.running) lines.push(`STILL RUNNING: ${plannerLive.running.step} for ${Math.round(now - plannerLive.running.begin)} ms`);
+  for (const row of [...plannerLive.rows].sort((a, b) => b.ms - a.ms)) lines.push(`${String(row.ms).padStart(6)} ms  ${row.step} (done)`);
+  for (const [label, entry] of [...plannerLive.trace].sort((a, b) => b[1].ms - a[1].ms).slice(0, 12)) {
+    lines.push(`${String(Math.round(entry.ms)).padStart(6)} ms  · ${label} ×${entry.count}${entry.rows ? ` (${entry.rows} rows)` : ''}`);
+  }
+  return lines.join('\n');
+}
+
 /** Sub-step trace for the planning pass in flight (summed per label), so a slow top-level step can be broken down. */
 let plannerTrace: Map<string, { ms: number; count: number; rows: number }> | null = null;
 
@@ -394,6 +410,7 @@ export function createPlannerTimer() {
   const rows: { step: string; ms: number }[] = [];
   plannerTrace = new Map();
   plannerPassMemo = new Map();
+  plannerLive = { started, rows, running: null, trace: plannerTrace };
   // Steps run strictly one after another: on a phone, IndexedDB does not overlap them, and a contended
   // pass measured about 17 s slower than the same work run serially (2026-11-04).
   let chain: Promise<void> = Promise.resolve();
@@ -404,10 +421,12 @@ export function createPlannerTimer() {
       chain = new Promise<void>((resolve) => (release = resolve));
       await previous;
       const begin = performance.now();
+      if (plannerLive) plannerLive.running = { step, begin };
       try {
         return await work();
       } finally {
         rows.push({ step, ms: Math.round(performance.now() - begin) });
+        if (plannerLive) plannerLive.running = null;
         release();
       }
     },
@@ -425,6 +444,7 @@ export function createPlannerTimer() {
         .join('\n');
       plannerTrace = null;
       plannerPassMemo = null;
+      plannerLive = null;
       const full = trace ? `${text}\n--- sub-steps (overlap with the above) ---\n${trace}` : text;
       lastPlannerTiming = full;
       console.info(`[planner timing] ${full}`);
