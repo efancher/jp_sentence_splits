@@ -650,11 +650,11 @@ export async function findWriteCheckCandidates(
   now: Date = new Date(),
 ): Promise<WriteCheckCandidate[]> {
   const db = getDb();
-  const extras = await db.sentenceExtras.toArray();
+  const extras = await traceStep('write: sentenceExtras.toArray', () => db.sentenceExtras.toArray(), rowCount);
   const prepIds = extras.filter((extra) => extra.productionPrep && !excluded.has(extra.id)).map((extra) => extra.id);
   if (prepIds.length === 0) return [];
   const [introduced, events, books, suspendedIndex] = await Promise.all([
-    getIntroducedSentenceIds(prepIds),
+    traceStep('write: getIntroducedSentenceIds', () => getIntroducedSentenceIds(prepIds), (set) => set.size),
     readAllLearningEventsForPass(),
     db.books.toArray(),
     loadSuspendedBookIndex(),
@@ -674,10 +674,10 @@ export async function findWriteCheckCandidates(
   const lastWritten = events
     .filter((event) => event.action === 'production_attempt')
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
-  const families = await grammarFamilyBySentence([
+  const families = await traceStep('write: grammarFamilyBySentence', () => grammarFamilyBySentence([
     ...reachable.map((entry) => entry.sentenceId),
     ...(lastWritten ? [lastWritten.sentenceId] : []),
-  ]);
+  ]));
   const reachableSentences = await db.sentences.bulkGet(reachable.map((entry) => entry.sentenceId));
   const lengths = new Map(reachableSentences.flatMap((sentence) => (sentence ? [[sentence.id, sentence.japanese.length] as const] : [])));
   const ordered = interleaveByFamily(
@@ -702,7 +702,12 @@ async function grammarFamilyBySentence(sentenceIds: readonly string[]): Promise<
   const out = new Map<string, string>();
   if (sentenceIds.length === 0) return out;
   const db = getDb();
-  const links = await db.sentenceGrammar.where('sentenceId').anyOf([...sentenceIds]).toArray();
+  // Thousands of ids (a big prep batch) make anyOf one queued lookup each; one scan is flat.
+  const wanted = new Set(sentenceIds);
+  const links =
+    wanted.size > ANY_OF_SCAN_THRESHOLD
+      ? (await db.sentenceGrammar.toArray()).filter((link) => wanted.has(link.sentenceId))
+      : await db.sentenceGrammar.where('sentenceId').anyOf([...wanted]).toArray();
   const patterns = await db.grammarPatterns.bulkGet([...new Set(links.map((link) => link.grammarPatternId))]);
   const familyByPattern = new Map<string, string>();
   for (const pattern of patterns) {
