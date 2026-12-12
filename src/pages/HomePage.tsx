@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { DailyPracticePanel } from '../components/DailyPracticePanel';
 import { readSettings } from '../db/database';
+import { getSyncProgress, subscribeSyncProgress } from '../sync/progress';
 import {
   addMinutesToTodaySession,
   computeLearningBalance,
@@ -128,6 +129,10 @@ export function HomePage() {
   }, []);
   // Temporary diagnostic: per-step planner timings, shown on-screen because a phone has no console.
   const [plannerTiming, setPlannerTiming] = useState('');
+  const syncProgress = useSyncExternalStore(subscribeSyncProgress, () => getSyncProgress());
+  // Planning reads whole tables from IndexedDB, which queues behind a large sync push on a phone.
+  const syncBacklog = syncProgress.running && syncProgress.stage === 'push' ? syncProgress.pushTotal - syncProgress.pushDone : 0;
+  const addingLabel = syncBacklog > 100 ? `Adding… (sync busy: ${syncBacklog} left)` : 'Adding…';
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [replanning, setReplanning] = useState(false);
   // Open by default (2026-08-27 follow-up) — hiding it behind a click meant
@@ -385,7 +390,7 @@ export function HomePage() {
             onClick={() => handleAdd(dailyBudgetMinutes)}
           >
             {addingMinutes === dailyBudgetMinutes
-              ? 'Adding…'
+              ? addingLabel
               : session
                 ? `+${dailyBudgetMinutes} min`
                 : `Start (${dailyBudgetMinutes} min)`}
@@ -398,7 +403,7 @@ export function HomePage() {
               disabled={addingMinutes !== null}
               onClick={() => handleAdd(minutes)}
             >
-              {addingMinutes === minutes ? 'Adding…' : `+${minutes} min`}
+              {addingMinutes === minutes ? addingLabel : `+${minutes} min`}
             </button>
           ))}
         </div>

@@ -5,6 +5,7 @@
  * the same save path a live run uses (`saveBookAssistExtras`), which only fills sentences still missing the extra.
  * Online only and never part of sync: with Supabase absent every function here is a no-op.
  */
+import { pendingCount } from '../sync/queue';
 import { getSupabase } from '../sync/supabaseClient';
 import { PRODUCTION_PREP_VERSION } from './productionPrep';
 import { planBookAssistExtras, saveBookAssistExtras, type BookExtrasRunSnapshot } from './bookAssistExtras';
@@ -150,23 +151,63 @@ export async function matchingSnapshot(
   return { snapshot: { ...payload.snapshot, kinds: { production: { handles: kept, replaceHandles } } }, changed };
 }
 
+/** Sentences written per save. Each rewrite of an already-synced extras row costs the sync push ~3 round trips. */
+export const APPLY_SLICE_SIZE = 100;
+/** Hold the next slice while more than this many mutations are still queued for sync. */
+export const APPLY_PENDING_HIGH_WATER = 150;
+/** Total time one apply run will wait on the sync queue before writing the remaining slices regardless. */
+export const APPLY_MAX_WAIT_MS = 120_000;
+
+export interface ApplyPacing {
+  pending: () => Promise<number>;
+  sleep: (ms: number) => Promise<void>;
+  now: () => number;
+  sliceSize?: number;
+}
+
+const realPacing: ApplyPacing = {
+  pending: pendingCount,
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
+};
+
+/**
+ * Applying thousands of replacement preps at once queued ~1,400 sentence_extras rewrites on a phone, and the sync push
+ * (and every IndexedDB read the planner makes) crawled behind them. Slices are written only once the queue has drained
+ * below the high-water mark; the wait is capped across the whole run so offline or signed-out devices still finish.
+ */
+function sliceSnapshot(snapshot: BookExtrasRunSnapshot, handles: number[]): BookExtrasRunSnapshot {
+  const replace = new Set(snapshot.kinds.production?.replaceHandles ?? []);
+  return { ...snapshot, kinds: { production: { handles, replaceHandles: handles.filter((h) => replace.has(h)) } } };
+}
+
 /**
  * Apply every finished request and delete it. Replies go through the same validators as a live run, so an invalid
  * one is rejected sentence by sentence (never half-applied). A request that throws is kept for the next attempt.
  */
-export async function applyReadyRequests(override?: QueueClient): Promise<ApplyOutcome[]> {
+export async function applyReadyRequests(override?: QueueClient, pacing: ApplyPacing = realPacing): Promise<ApplyOutcome[]> {
   const supabase = client(override);
   if (!supabase) return [];
   const rows = (await listAssistRequests(override)).filter((r) => r.status === 'done' && r.kind === 'production_prep');
   const outcomes: ApplyOutcome[] = [];
+  const waitUntil = pacing.now() + APPLY_MAX_WAIT_MS;
+  const letSyncCatchUp = async () => {
+    while (pacing.now() < waitUntil && (await pacing.pending().catch(() => 0)) > APPLY_PENDING_HIGH_WATER) {
+      await pacing.sleep(2_000);
+    }
+  };
+  const sliceSize = pacing.sliceSize ?? APPLY_SLICE_SIZE;
   for (const row of rows) {
     const outcome: ApplyOutcome = { id: row.id, bookId: row.payload.bookId, saved: 0, skipped: 0, problems: [] };
     try {
       const { snapshot, changed } = await matchingSnapshot(row.payload);
       outcome.skipped += changed;
-      if (snapshot) {
-        const result = await saveBookAssistExtras(snapshot, row.reply?.extraReplies ?? {});
-        outcome.saved = result.saved.production ?? 0;
+      const handles = snapshot?.kinds.production?.handles ?? [];
+      for (let start = 0; snapshot && start < handles.length; start += sliceSize) {
+        if (start > 0) await letSyncCatchUp();
+        const slice = sliceSnapshot(snapshot, handles.slice(start, start + sliceSize));
+        const result = await saveBookAssistExtras(slice, row.reply?.extraReplies ?? {});
+        outcome.saved += result.saved.production ?? 0;
         outcome.skipped += result.keptExisting.production ?? 0;
         outcome.problems.push(...result.problems, ...result.rejections.map((r) => r.reason));
       }

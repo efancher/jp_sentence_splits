@@ -564,6 +564,14 @@ suites; real-Postgres checks also run on relevant pull requests.
 
 ## Open limitations and follow-ups
 
+- **Planner slow behind a sync backlog (2026-12-12):** applying the v3 production-prep
+  replacements wrote ~3,500 `sentence_extras` rewrites; on the phone 1,423 were queued at
+  once and the push (3 round trips per existing row) plus every planner IndexedDB read
+  crawled for minutes. `applyReadyRequests` now writes in 100-sentence slices and holds
+  the next slice while more than 150 mutations are queued (waiting at most 2 minutes per
+  run), and Home's "Adding…" button shows "sync busy: N left" during a large push. Not yet
+  confirmed on the device; the underlying slow `anyOf` lookups (115 s in one probe) remain open.
+
 - **Slow Reader/book pages during sync (2026-12-11):** auto-reports from 2026-12-10 showed
   20-127 s loads with `reader.audio` never finishing. Two source changes, not yet confirmed
   on a device: the Reader lists clips from the `sentenceId` index (`readSentenceAudioKeys`)

@@ -161,6 +161,38 @@ describe('deferred assist queue (client)', () => {
     expect(summarizeQueue(fake.rows)).toEqual({ queued: 2, ready: 0, failed: 1 });
   });
 
+  it('writes replacements in slices and holds each next slice while sync is backed up', async () => {
+    const pendingReadings = [500, 500, 0, 0];
+    const sleeps: number[] = [];
+    let clock = 0;
+    const outcomes = await applyReadyRequests(fakeClient([await readyRow({ 'production:1-3': goodReply })]).client, {
+      pending: async () => pendingReadings.shift() ?? 0,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+      now: () => clock,
+      sliceSize: 1,
+    });
+    expect(outcomes[0]).toMatchObject({ saved: 1 });
+    expect(sleeps).toHaveLength(2);
+    expect((await getDb().sentenceExtras.get(ids[1]!))?.productionPrep).toBeDefined();
+  });
+
+  it('stops waiting on a sync queue that never drains', async () => {
+    let clock = 0;
+    const outcomes = await applyReadyRequests(fakeClient([await readyRow({ 'production:1-3': goodReply })]).client, {
+      pending: async () => 10_000,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
+      sliceSize: 1,
+    });
+    expect(outcomes[0]).toMatchObject({ saved: 1 });
+    expect(clock).toBeLessThanOrEqual(122_000);
+  });
+
   it('never writes review or FSRS state', async () => {
     const before = { reviews: await getDb().reviews.count(), items: await getDb().studyItems.count() };
     await applyReadyRequests(fakeClient([await readyRow({ 'production:1-3': goodReply })]).client);
