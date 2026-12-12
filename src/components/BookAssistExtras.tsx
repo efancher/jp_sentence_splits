@@ -78,6 +78,7 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
   const [run, setRun] = useState<AssistRunStatus | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState<'save' | 'clear' | null>(null);
   const runRef = useRef<AssistRunStatus | null>(null);
   runRef.current = run;
   const savingRef = useRef(false);
@@ -92,7 +93,10 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
       if (!snap || savingRef.current) return false;
       const saved = loadSavedTaskIds(bookId);
       const fresh = Object.fromEntries(Object.entries(replies).filter(([id]) => !saved.has(id)));
-      if (Object.keys(fresh).length === 0) return true;
+      if (Object.keys(fresh).length === 0) {
+        setMessage(`${new Date().toLocaleTimeString()} — everything finished so far is already saved onto the book.`);
+        return true;
+      }
       savingRef.current = true;
       try {
         const result = await withDbReopenOnStale(() => saveBookAssistExtras(snap, fresh));
@@ -102,8 +106,7 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
         }
         for (const id of Object.keys(fresh)) saved.add(id);
         localStorage.setItem(savedKey(bookId), JSON.stringify([...saved]));
-        const text = formatSaved(result);
-        setMessage(text);
+        setMessage(`${new Date().toLocaleTimeString()} — ${formatSaved(result)}`);
         await refreshPlan();
         return true;
       } catch (err) {
@@ -269,6 +272,8 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
   async function saveResults() {
     if (!run || !snapshot) return;
     setBusy(true);
+    setSaving('clear');
+    setMessage('Saving…');
     try {
       if (!(await savePending(run.extraReplies ?? {}))) return;
       await discard();
@@ -276,6 +281,7 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Could not save the results.');
     } finally {
+      setSaving(null);
       setBusy(false);
     }
   }
@@ -283,11 +289,14 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
   async function saveOnly() {
     if (!run || savingRef.current) return;
     setBusy(true);
+    setSaving('save');
+    setMessage('Saving…');
     try {
       // Forget which pieces were saved, so a save that failed or was lost is attempted again; saving only fills sentences still missing.
       localStorage.removeItem(savedKey(bookId));
       await savePending(run.extraReplies ?? {});
     } finally {
+      setSaving(null);
       setBusy(false);
     }
   }
@@ -327,15 +336,23 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
                     <button type="button" disabled={busy || !plan} onClick={() => void resume()}>Resume</button>
                   ) : null}
                   <button type="button" className="primary" disabled={busy || finishedPieces === 0} onClick={() => void saveOnly()}>
-                    Save
+                    {saving === 'save' ? 'Saving…' : 'Save'}
                   </button>
                   <button type="button" disabled={busy || finishedPieces === 0} onClick={() => void saveResults()}>
-                    {run.status === 'done' ? 'Save and clear' : 'Save what finished and clear'}
+                    {saving === 'clear' ? 'Saving…' : run.status === 'done' ? 'Save and clear' : 'Save what finished and clear'}
                   </button>
                   <button type="button" disabled={busy} onClick={() => void discard()}>Discard</button>
                 </>
               )}
             </div>
+            {message ? <div role="status">{message}</div> : null}
+            {run.status !== 'running' ? (
+              <div className="muted" style={{ fontSize: '0.85rem' }}>
+                Save writes the finished parts onto the book (only sentences still missing one) and keeps this log. Save and
+                clear does the same, then removes the log and the server run so you can start fresh. Discard removes them
+                without saving.
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -473,7 +490,7 @@ export function BookAssistExtras({ bookId }: { bookId: string }) {
             </div>
           </>
         ) : null}
-        {message ? <div className="muted">{message}</div> : null}
+        {message && !active ? <div className="muted">{message}</div> : null}
       </div>
     </details>
   );
