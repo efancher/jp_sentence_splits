@@ -24,6 +24,9 @@ export interface ProductionVariation {
 
 export const MAX_VARIATIONS = 2;
 
+/** Safety bound on hints kept per sentence, so a runaway reply cannot bloat the row. Long sentences legitimately need many. */
+export const MAX_HINTS = 16;
+
 export interface ProductionPrep {
   /** Natural English for the learner to put into Japanese. */
   prompt: string;
@@ -36,7 +39,7 @@ export interface ProductionPrep {
   version: number;
 }
 
-export const PRODUCTION_PREP_VERSION = 2;
+export const PRODUCTION_PREP_VERSION = 3;
 export const PRODUCTION_PREP_HEADING = 'PRODUCTION';
 
 export const PRODUCTION_INSTRUCTION_LINES: string[] = [
@@ -47,9 +50,15 @@ export const PRODUCTION_INSTRUCTION_LINES: string[] = [
   'SPEAKER, LISTENER and REGISTER say who is talking to whom and how formally (e.g. casual, polite, honorific, blunt, written);',
   'SETTING is optional, one short line of situation. Use "unknown" when the sentence and its neighbours do not show it;',
   'never invent a relationship.',
-  'Then list HINT lines, in sentence order, one per piece a learner could be missing: content words and any grammar',
-  'construction, written "HINT: <exact text from the sentence> | <short English meaning>". Copy the text EXACTLY from the',
-  'sentence. Skip trivial particles and です/ます. 2-6 hints per sentence.',
+  'Then list HINT lines, in sentence order, covering the WHOLE sentence: one per content word (nouns, verbs, adjectives,',
+  'adverbs, names, numbers and counters) and one per grammar construction, written "HINT: <exact text from the sentence> |',
+  '<short English meaning>". Include basic words too (私, 日本, 人, 食べる): a learner writing the sentence from scratch',
+  'needs a cue for every part, and a word left without a hint is something the learner must guess with no cue at all.',
+  'Copy the text EXACTLY from the sentence, as it appears there (inflected, not the dictionary form), and never let two hints',
+  'overlap. Attach a particle or ending to its word only when it is part of the construction being glossed (e.g. "ときは",',
+  '"食べていました"); otherwise skip bare particles and です/ます. Keep each meaning to a few words (under about eight).',
+  'Short sentences usually need 2-5 hints, long ones as many as they have content words (often 8-14). Never drop a content',
+  'word to save space.',
   'Optionally add up to two VARIATION lines that keep the same grammar construction and change exactly ONE thing about the',
   'sentence, written "VARIATION: <tense|politeness|subject|negation> | <English prompt> | <the Japanese answer>". The English',
   'prompt must contain no Japanese and must make the change clear. Use a different dimension on each line. Skip VARIATION',
@@ -104,7 +113,7 @@ function parseSection(japanese: string, lines: string[]): ProductionPrep | null 
       const text = piece?.trim() ?? '';
       const meaning = rest.join(' | ').trim();
       // A hint whose text is not in the sentence would reveal something the learner cannot use: drop it.
-      if (text && meaning && japanese.includes(text) && !hints.some((h) => h.japanese === text)) hints.push({ japanese: text, meaning });
+      if (text && meaning && hints.length < MAX_HINTS && japanese.includes(text) && !hints.some((h) => h.japanese === text)) hints.push({ japanese: text, meaning });
     } else if (key === 'VARIATION') {
       const [dimension, text, answer] = value.split(/\s*[|｜]\s*/).map((part) => part.trim());
       const known = VARIATION_DIMENSIONS.find((d) => d === dimension?.toLowerCase());

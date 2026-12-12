@@ -32,6 +32,13 @@ and possible extensions. This snapshot does not certify a live deployment.
   (same pattern, one dimension changed; prep version 2, tagged
   `production.variation`, ignored by placement and timing). Playwright spec
   covers the variation flow (Chromium and WebKit).
+  2026-12-12: production prep version 3. The prompt now asks for a hint on every
+  content word, basic ones included (a 2026-12-12 audit of 1,000 stored preps found
+  38% of sentences had unhinted kanji words, mostly 私/日本/人, which left piece cues
+  not matching the text checked); the cap rose from 6 to 16 per sentence. The
+  deferred queue now re-queues older-version sentences as replacements, not just
+  missing ones. Regeneration is not yet run: queue each book's prep from the book
+  assistant panel. Piece cues also name any text no hint glosses.
 
 - Deferred assistant queue, phase 1 (2026-12-07, branch `worktree-production-judge`,
   not pushed): a device off the tailnet can queue production prep in the cloud-only

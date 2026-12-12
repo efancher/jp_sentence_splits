@@ -59,14 +59,15 @@ export function productionPrepDedupeKey(bookId: string): string {
   return `prep:${bookId}:${PRODUCTION_PREP_VERSION}`;
 }
 
-/** Sentences of `bookId` still missing prep, as a request payload; null when there is nothing to prepare. */
+/** Sentences of `bookId` missing prep or holding an older prep version, as a request payload; null when there is nothing to prepare. */
 export async function buildProductionPrepPayload(bookId: string): Promise<ProductionPrepPayload | null> {
   const plan = await planBookAssistExtras(bookId);
-  const handles = plan.kinds.production.missing;
+  const { missing, outdated } = plan.kinds.production;
+  const handles = [...new Set([...missing, ...outdated])].sort((a, b) => a - b);
   if (handles.length === 0) return null;
   return {
     bookId,
-    snapshot: { bookId, sentenceIds: plan.sentences.map((s) => s.id), kinds: { production: { handles, replaceHandles: [] } } },
+    snapshot: { bookId, sentenceIds: plan.sentences.map((s) => s.id), kinds: { production: { handles, replaceHandles: outdated } } },
     sentences: plan.sentences.map((s) => ({ handle: s.handle, japanese: s.japanese, translation: s.translation })),
     selection: { production: handles },
     version: PRODUCTION_PREP_VERSION,
@@ -144,7 +145,9 @@ export async function matchingSnapshot(
     else changed += 1;
   }
   if (kept.length === 0) return { snapshot: null, changed };
-  return { snapshot: { ...payload.snapshot, kinds: { production: { handles: kept, replaceHandles: [] } } }, changed };
+  const replace = new Set(payload.snapshot.kinds.production?.replaceHandles ?? []);
+  const replaceHandles = kept.filter((handle) => replace.has(handle));
+  return { snapshot: { ...payload.snapshot, kinds: { production: { handles: kept, replaceHandles } } }, changed };
 }
 
 /**

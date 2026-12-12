@@ -12,6 +12,7 @@ import {
   type QueueClient,
 } from '../src/lib/assistQueue';
 import { planBookAssistExtras } from '../src/lib/bookAssistExtras';
+import { PRODUCTION_PREP_VERSION } from '../src/lib/productionPrep';
 import { buildShadowingPreview } from '../src/lib/shadowingImport';
 
 const NOW = '2026-12-07T00:00:00.000Z';
@@ -80,6 +81,24 @@ describe('deferred assist queue (client)', () => {
     const payload = fake.inserts[0]!.payload as { selection: Record<string, number[]>; sentences: unknown[] };
     expect(payload.selection.production).toEqual([1, 2, 3]);
     expect(payload.sentences).toHaveLength(3);
+  });
+
+  it('also re-queues sentences whose prep is an older version, marked for replacement', async () => {
+    await getDb().sentenceExtras.put({
+      id: ids[0]!,
+      createdAt: NOW,
+      updatedAt: NOW,
+      productionPrep: { prompt: 'Yesterday I brought two.', context: {}, hints: [], version: 1 },
+    });
+    await getDb().sentenceExtras.put({
+      id: ids[1]!,
+      createdAt: NOW,
+      updatedAt: NOW,
+      productionPrep: { prompt: 'The other one is paper.', context: {}, hints: [], version: PRODUCTION_PREP_VERSION },
+    });
+    const payload = (await buildProductionPrepPayload(bookId))!;
+    expect(payload.selection.production).toEqual([1, 3]);
+    expect(payload.snapshot.kinds.production).toEqual({ handles: [1, 3], replaceHandles: [1] });
   });
 
   it('treats a duplicate open request as already queued and surfaces other errors', async () => {

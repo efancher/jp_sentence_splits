@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildProductionPrompt, parseProductionReply, type ProductionPrep } from '../src/lib/productionPrep';
+import { MAX_HINTS, buildProductionPrompt, parseProductionReply, type ProductionPrep } from '../src/lib/productionPrep';
 import { remoteToSentenceExtras, sentenceExtrasToRemote } from '../src/sync/mappers';
 
 describe('sentence extras productionPrep sync mapping', () => {
@@ -59,6 +59,20 @@ describe('parseProductionReply', () => {
     );
     expect(prep!.variations!.map((v) => v.dimension)).toEqual(['politeness', 'negation']);
     expect(parseProductionReply(lines('VARIATION: tense | Same. | 朝ご飯を一人で食べた。'), sentences)[0]!.variations).toBeUndefined();
+  });
+
+  it('keeps every content word as a hint up to a safety cap', () => {
+    const long = '私は日本で朝ご飯を一人で食べた。'.repeat(3);
+    const many = Array.from({ length: MAX_HINTS + 5 }, (_, i) => `HINT: ${long.slice(i, i + 1)}${i} | x`);
+    const [prep] = parseProductionReply(['=== Sentence 1 ===', 'PROMPT: A long one.', 'HINT: 私 | I', 'HINT: 日本 | Japan', 'HINT: 朝ご飯 | breakfast', ...many].join('\n'), [{ japanese: long }]);
+    expect(prep!.hints.slice(0, 3).map((h) => h.japanese)).toEqual(['私', '日本', '朝ご飯']);
+    expect(prep!.hints.length).toBeLessThanOrEqual(MAX_HINTS);
+  });
+
+  it('asks for hints on every content word, basic ones included', () => {
+    const prompt = buildProductionPrompt([{ japanese: '行く。', translation: 'I go.' }]);
+    expect(prompt).toContain('Include basic words too');
+    expect(prompt).not.toContain('2-6 hints');
   });
 
   it('builds a numbered prompt', () => {
