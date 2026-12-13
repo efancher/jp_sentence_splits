@@ -565,6 +565,12 @@ suites; real-Postgres checks also run on relevant pull requests.
   count timings, `persisted`, and a once-per-session timed read of the strength-scan tables
   (`tableReadMs`, flagged `syncRunning`). Follow-up options are on the ROADMAP ("IndexedDB
   slowness on iPhone").
+- **Reader clip load, focused sentence first (2026-12-13):** the player took ~1 minute to
+  appear on a Word check. The focused/lesson sentence's clip now loads in its own read
+  before the 6-clip batches, a read finished after the clip list changed mid-sync is kept
+  instead of discarded and restarted (only a clip rewritten in place is dropped), and the
+  sentence shows "Loading audio…" until the clip arrives. Not yet confirmed on the phone;
+  the underlying IndexedDB queueing behind sync remains open.
 - **Slow-page reports:** a page that stays on "Loading…" for 8 s or hits the 60 s
   give-up files the same sync-issue page report as the banner's "Report slow page"
   button (`src/lib/autoSlowReport.ts`), at most once per path per hour and 12 a day (loosened 2026-12-13 from 15 s, 6 h and 5, which let most iPhone slowness go unreported),

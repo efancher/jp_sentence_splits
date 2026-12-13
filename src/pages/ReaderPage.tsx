@@ -401,6 +401,8 @@ export function ReaderPage() {
   // Bumped when a clip's row is rewritten in place (a repair re-download, a re-cut): updating non-indexed fields
   // doesn't re-fire the key list above, so the cached copy is dropped and fetched again.
   const [audioRewrites, setAudioRewrites] = useState(0);
+  const audioRewritesRef = useRef(0);
+  audioRewritesRef.current = audioRewrites;
   useEffect(() => {
     const table = getDb().sentenceAudio;
     const onUpdating = function (this: { onsuccess?: () => void }, _mods: object, primKey: string) {
@@ -443,10 +445,17 @@ export function ReaderPage() {
     timer.count('clips', ordered.length);
     void (async () => {
       try {
-        for (let at = 0; at < ordered.length && !cancelled; at += AUDIO_BATCH) {
-          const batch = ordered.slice(at, at + AUDIO_BATCH).map((key) => key.id);
+        // The sentences the learner is on load alone first, so a congested IndexedDB hands back their
+        // clips without also waiting on the rest of the first batch.
+        const priorityCount = ordered.filter((key) => priority.has(key.sentenceId)).length;
+        const rewritesAtStart = audioRewritesRef.current;
+        for (let at = 0; at < ordered.length && !cancelled; at += at < priorityCount ? Math.min(priorityCount - at, AUDIO_BATCH) : AUDIO_BATCH) {
+          const size = at < priorityCount ? Math.min(priorityCount - at, AUDIO_BATCH) : AUDIO_BATCH;
+          const batch = ordered.slice(at, at + size).map((key) => key.id);
           const clips = await watchSlowOperation('clip audio load', readSentenceAudioByIds(batch));
-          if (cancelled) return;
+          // A read that finished after the clip list changed is still good (the list changing mid-sync must not
+          // throw away a slow read); only a clip rewritten in place meanwhile is stale.
+          if (audioRewritesRef.current !== rewritesAtStart) return;
           setAudioById((prev) => {
             const next = new Map(prev);
             for (const clip of clips) next.set(clip.id, clip);
@@ -1416,7 +1425,9 @@ export function ReaderPage() {
                   </button>
                 ) : null}
                 <div className="stack" style={{ flex: 1, gap: '0.35rem' }}>
-                  {chapterMode && audio ? playbackBar(index, audio) : null}
+                  {chapterMode && audio ? playbackBar(index, audio) : chapterMode && audioSentenceIds?.has(row.sentence.id) ? (
+                    <span className="muted" role="status" style={{ fontSize: '0.8em' }}>Loading audio…</span>
+                  ) : null}
                   {(() => {
                     if (readerTool?.kind === 'tiles' && readerTool.sentenceId === row.sentence.id) {
                       return <EarTilesSlots puzzle={readerTool.puzzle} progress={readerTool.progress} />;
