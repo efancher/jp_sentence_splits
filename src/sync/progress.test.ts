@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   beginSyncCycle,
@@ -9,6 +9,7 @@ import {
   resetSyncProgressForTests,
   setPushPlan,
   setSyncStage,
+  whenSyncIdle,
 } from './progress';
 
 beforeEach(() => resetSyncProgressForTests());
@@ -37,5 +38,32 @@ describe('sync progress', () => {
     beginSyncCycle(20);
     expect(getSyncProgress().pushDone).toBe(0);
     expect(getSyncProgress().lastCycle?.ok).toBe(false);
+  });
+});
+
+describe('whenSyncIdle', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('resolves at once when no cycle runs', async () => {
+    await expect(whenSyncIdle(1000)).resolves.toBeUndefined();
+  });
+
+  it('waits for the running cycle to end', async () => {
+    beginSyncCycle(0);
+    let settled = false;
+    const wait = whenSyncIdle(60_000).then(() => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    endSyncCycle(true, 10);
+    await wait;
+    expect(settled).toBe(true);
+  });
+
+  it('gives up after the cap while sync keeps running', async () => {
+    vi.useFakeTimers();
+    beginSyncCycle(0);
+    const wait = whenSyncIdle(5000);
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(wait).resolves.toBeUndefined();
   });
 });

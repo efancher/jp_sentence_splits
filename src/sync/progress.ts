@@ -66,6 +66,27 @@ export function getSyncProgress(): SyncProgress {
   return state;
 }
 
+/**
+ * Resolves once no sync cycle is running (immediately when none is), or after `maxWaitMs`
+ * regardless. For optional whole-table reads that would otherwise queue behind sync's IndexedDB
+ * writes, and hold IndexedDB against the page's own reads while they run.
+ */
+export function whenSyncIdle(maxWaitMs: number): Promise<void> {
+  if (!state.running) return Promise.resolve();
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = subscribeSyncProgress(() => {
+      if (!state.running) done();
+    });
+    function done() {
+      unsubscribe();
+      if (timer !== undefined) clearTimeout(timer);
+      resolve();
+    }
+    timer = setTimeout(done, maxWaitMs);
+  });
+}
+
 export function beginSyncCycle(now = Date.now()): void {
   commit({
     ...initial(),

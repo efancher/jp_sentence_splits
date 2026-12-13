@@ -50,6 +50,7 @@ import { SentenceWalkthrough, walkthroughChunks } from '../components/SentenceWa
 import { glossesFromWords } from '../lib/chunkGlosses';
 import { mergeChapterConstructionDrafts, mergeChapterWalkthroughs } from '../lib/contextWalkthrough';
 import { WordGlossList, type CompareAids } from '../components/TargetLessonCard';
+import { whenSyncIdle } from '../sync/progress';
 import { ensureDefaultBookChapter, getDb, getEpisodeFocus, getSavedWordStatus, getReaderEvidenceLevels, getStrengthKnownExpressions, readRowsByKeys, readSentenceAudioKeys, readSentenceAudioByIds, listSentenceLearningEvents, logGlossDecision, logSentenceLearningEvent, resetSentenceWalkthrough, ensureVocabularyItem, getWordMeaningCheckTarget, getReadingCheckTarget, READER_STRENGTH_CACHE_MS, readSettings, updateSettings, withoutUnseenAiLinks, loadOtherWordContexts } from '../db/repository';
 import type { WordContext } from '../lib/wordContexts';
 import { registerReportContext } from '../lib/reportContext';
@@ -80,6 +81,8 @@ const ShadowWorkspace = lazy(() => import('./ShadowPage').then((module) => ({ de
  * `Review` row, no FSRS, no self-rating, same treatment as `ShadowPage`/`/play`.
  */
 const READER_LAYOUT_KEY = 'satori-glossbook:reader-layout';
+/** Longest the Reader's strength shading waits for a running sync before scanning anyway. */
+const STRENGTH_SYNC_WAIT_MS = 20_000;
 const NO_AUDIO_ROWS: SentenceAudio[] = [];
 /** Clips read per IndexedDB request: small enough that one slow read never holds the whole episode. */
 const AUDIO_BATCH = 6;
@@ -358,9 +361,17 @@ export function ReaderPage() {
   // The five-table strength scan is only shading, and on a slow device it can take 15s+ while holding
   // IndexedDB; the clip audio a walkthrough needs is read first (`audioLoaded`, declared below).
   const [audioLoaded, setAudioLoaded] = useState(false);
+  // Sync's writes and the scan queue behind each other in IndexedDB (iPhone reports: a 24 s scan during a
+  // pull, with the page's own reads stalled behind it), so the scan waits for sync to go idle, up to a cap.
+  const [syncSettled, setSyncSettled] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void whenSyncIdle(STRENGTH_SYNC_WAIT_MS).then(() => { if (!cancelled) setSyncSettled(true); });
+    return () => { cancelled = true; };
+  }, []);
   const strengthKnown = useLiveQuery(
-    () => (strengthExpressionsKey && audioLoaded ? getStrengthKnownExpressions(strengthExpressionsKey.split('\n')) : undefined),
-    [strengthExpressionsKey, audioLoaded],
+    () => (strengthExpressionsKey && audioLoaded && syncSettled ? getStrengthKnownExpressions(strengthExpressionsKey.split('\n')) : undefined),
+    [strengthExpressionsKey, audioLoaded, syncSettled],
   );
   const data = useMemo(() => {
     if (!loadedData || !strengthKnown || strengthKnown.size === 0) return loadedData;

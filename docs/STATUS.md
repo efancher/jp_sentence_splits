@@ -548,6 +548,11 @@ suites; real-Postgres checks also run on relevant pull requests.
 - **Review history reads:** Review reads meaning-choice and missed-reading history
   for the active card only, through existing indexes ([measured
   follow-up](PERFORMANCE_REVIEW_FOLLOWUP.md)).
+- **Reader strength shading waits for sync (2026-12-13):** iPhone slow-page reports showed
+  the five-table `wordStrengths` scan taking 24 s during a sync pull and stalling the
+  Reader's own reads (`sentences` 17 s for 21 rows). The scan now waits for sync to go
+  idle (`whenSyncIdle`, capped at 20 s). Not yet explained: `/issues` stuck on "Loading…"
+  for 72 s+.
 - **Slow-page reports:** a page that stays on "Loading…" for 15 s or hits the 60 s
   give-up files the same sync-issue page report as the banner's "Report slow page"
   button (`src/lib/autoSlowReport.ts`), at most once per path per 6 h and 5 a day,
