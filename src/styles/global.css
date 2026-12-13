@@ -1541,6 +1541,12 @@ button.sync-retry {
   border-color: var(--accent);
 }
 
+button[aria-pressed='true']:not(.icon-button) {
+  background: var(--bg-muted);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
 .icon-button[data-state='failed'] {
   border-color: var(--danger);
 }

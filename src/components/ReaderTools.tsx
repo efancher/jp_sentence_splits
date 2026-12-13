@@ -752,6 +752,9 @@ export function ShadowSelfRating({ onRecord }: { onRecord: (outcome: ReaderToolO
       <span className="muted">How did your pronunciation go?</span>
       <button type="button" aria-pressed={given === 'needed_help'} onClick={() => { onRecord('needed_help'); setGiven('needed_help'); }}>Not good</button>
       <button type="button" aria-pressed={given === 'got_it'} onClick={() => { onRecord('got_it'); setGiven('got_it'); }}>Good</button>
+      <span className="muted" role="status" aria-live="polite">
+        {given ? `Recorded: ${given === 'got_it' ? 'Good' : 'Not good'} ✓` : ''}
+      </span>
     </div>
   );
 }
