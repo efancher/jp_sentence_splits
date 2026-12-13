@@ -1,6 +1,7 @@
 import Dexie from 'dexie';
 
 import type { PlannerSnapshotRow } from '../domain/types';
+import { mainDbNameOfAudioDb } from './audioDatabase';
 import type { GlossbookDatabase } from './database';
 
 /**
@@ -122,7 +123,8 @@ Dexie.on('storagemutated', (parts: Record<string, unknown>) => {
     const id = `${match[1]}/${match[2]}`;
     if (handled.has(id)) continue;
     handled.add(id);
-    handleMutation(match[1]!, match[2]!);
+    // Clips live in `<main>-audio`; planner caches track them as the main database's `sentenceAudio`.
+    handleMutation(mainDbNameOfAudioDb(match[1]!) ?? match[1]!, match[2]!);
   }
 });
 

@@ -1901,11 +1901,17 @@ export async function applyRemoteEventsBatch(
   // reload mid-page just re-classifies the remainder (already-applied rows verdict "have").
   for (let i = 0; i < fetched.length; i += PULL_WRITE_SLICE) {
     const slice = fetched.slice(i, i + PULL_WRITE_SLICE);
+    // Clips live in their own database: awaiting that IO inside this transaction could let it commit early, so
+    // reference_audio rows are applied outside it.
     await db.transaction('rw', db.tables, async () => {
       for (const item of slice) {
+        if (item.entity === 'reference_audio') continue;
         await applyFetchedRemote(item.entity, item.recordId, item.version, item.remote);
       }
     });
+    for (const item of slice) {
+      if (item.entity === 'reference_audio') await applyFetchedRemote(item.entity, item.recordId, item.version, item.remote);
+    }
     // Let queued reads (the page the learner is waiting on) run between slices.
     if (i + PULL_WRITE_SLICE < fetched.length) await new Promise((resolve) => setTimeout(resolve, 0));
   }

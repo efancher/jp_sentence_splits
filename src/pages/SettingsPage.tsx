@@ -654,7 +654,6 @@ export function SettingsPage() {
                 db.analyses,
                 db.importBatches,
                 db.inbox,
-                db.sentenceAudio,
                 db.syncQueue,
                 db.syncRecordMeta,
                 db.syncConflicts,
@@ -666,12 +665,12 @@ export function SettingsPage() {
                 await db.analyses.clear();
                 await db.importBatches.clear();
                 await db.inbox.clear();
-                await db.sentenceAudio.clear();
                 await db.syncQueue.clear();
                 await db.syncRecordMeta.clear();
                 await db.syncConflicts.clear();
               },
             );
+            await db.sentenceAudio.clear();
             setMessage('Local study data cleared. Backup downloaded.');
             await sync.syncNow();
           }}

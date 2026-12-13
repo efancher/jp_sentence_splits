@@ -456,15 +456,31 @@ type PendingSyncOp = {
  * `keepStudyItemIds` holds sentence-subject study items the caller has
  * already repointed onto a replacement sentence — those must survive.
  */
+/** Reference-clip ids per sentence, read before a transaction (clips live in their own database; keys only, no blobs). */
+async function audioClipIdsBySentence(
+  db: ReturnType<typeof getDb>,
+  sentenceIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>();
+  for (const sentenceId of sentenceIds) {
+    result.set(sentenceId, (await db.sentenceAudio.where('sentenceId').equals(sentenceId).primaryKeys()) as string[]);
+  }
+  return result;
+}
+
+async function deleteAudioClips(db: ReturnType<typeof getDb>, ids: readonly string[]): Promise<void> {
+  if (ids.length) await db.sentenceAudio.bulkDelete([...ids]);
+}
+
 async function cascadeRetireSentenceLocal(
   db: ReturnType<typeof getDb>,
   sentenceId: string,
   sink: PendingSyncOp[],
   keepStudyItemIds: Set<string> = new Set(),
-  /** Re-segmentation transfers/retires the clips itself (see
-   * `newAudioRecords` / `retiredAudioIds` in `applyResegmentation`), so it
-   * opts out to avoid a double `reference_audio` delete for the same id. */
-  retireAudio = true,
+  /** Ids of this sentence's reference clips (see `audioClipIdsBySentence`). Clips live in their own database, so
+   * the caller reads the ids before the transaction and deletes the rows after it commits (`deleteAudioClips`);
+   * this only queues the sync deletes. Re-segmentation transfers/retires its clips itself and passes none. */
+  audioClipIds: readonly string[] = [],
 ): Promise<void> {
   const sentence = await db.sentences.get(sentenceId);
   if (!sentence) return;
@@ -581,19 +597,13 @@ async function cascadeRetireSentenceLocal(
   // pointing at a deleted sentence (nothing plays it, but it clutters the
   // table and the reference_alignment backfill). Blob in Storage is left;
   // an orphaned object under RLS is harmless and cheap.
-  if (retireAudio) {
-    for (const clip of await db.sentenceAudio
-      .where('sentenceId')
-      .equals(sentenceId)
-      .toArray()) {
-      await db.sentenceAudio.delete(clip.id);
-      sink.push({
-        entity: 'reference_audio',
-        recordId: clip.id,
-        payload: { id: clip.id },
-        operation: 'delete',
-      });
-    }
+  for (const clipId of audioClipIds) {
+    sink.push({
+      entity: 'reference_audio',
+      recordId: clipId,
+      payload: { id: clipId },
+      operation: 'delete',
+    });
   }
 
   await db.sentences.delete(sentenceId);
@@ -680,6 +690,7 @@ export async function deleteSentencesCascade(sentenceIds: string[]): Promise<voi
   const sink: PendingSyncOp[] = [];
   let sinkTracked = false;
   let changedSessions: PlannerSession[] = [];
+  const clipIds = await audioClipIdsBySentence(db, sentenceIds);
   await db.transaction(
     'rw',
     [
@@ -690,7 +701,6 @@ export async function deleteSentencesCascade(sentenceIds: string[]): Promise<voi
       db.sentenceGrammar,
       db.studyItems,
       db.inbox,
-      db.sentenceAudio,
       db.plannerSessions,
       db.syncMeta,
       db.syncQueue,
@@ -698,12 +708,13 @@ export async function deleteSentencesCascade(sentenceIds: string[]): Promise<voi
     ],
     async () => {
       for (const sentenceId of sentenceIds) {
-        await cascadeRetireSentenceLocal(db, sentenceId, sink);
+        await cascadeRetireSentenceLocal(db, sentenceId, sink, new Set(), clipIds.get(sentenceId));
       }
       changedSessions = await dropSentencesFromOpenSessionsLocal(db, new Set(sentenceIds));
       sinkTracked = await trackSinkInTransaction(sink);
     },
   );
+  await deleteAudioClips(db, [...clipIds.values()].flat());
   finishSinkAfterCommit(sink, sinkTracked);
   for (const session of changedSessions) notifySync('planner_sessions', session.id, session);
 }
@@ -1066,7 +1077,6 @@ export async function applyResegmentation(
       db.inbox,
       db.books,
       db.importBatches,
-      db.sentenceAudio,
       db.syncMeta,
       db.syncQueue,
       db.syncRecordMeta,
@@ -1172,7 +1182,7 @@ export async function applyResegmentation(
           }
           continue;
         }
-        await cascadeRetireSentenceLocal(db, oldId, sink, keepStudyItemIds, false);
+        await cascadeRetireSentenceLocal(db, oldId, sink, keepStudyItemIds);
       }
 
       // 5. Rebuild this source's slice of the book in segment order. Every
@@ -1244,8 +1254,8 @@ export async function applyResegmentation(
 
       // 7. Reference audio: retire the gone fragments' clips, store the
       //    freshly re-cut clips for the new sentences.
+      // (The rows themselves are written after the transaction: clips live in their own database.)
       if (retiredAudioIds.length) {
-        await db.sentenceAudio.bulkDelete(retiredAudioIds);
         for (const id of retiredAudioIds) {
           sink.push({
             entity: 'reference_audio',
@@ -1255,12 +1265,11 @@ export async function applyResegmentation(
           });
         }
       }
-      for (const record of newAudioRecords) {
-        await db.sentenceAudio.put(record);
-      }
       sinkTracked = await trackSinkInTransaction(sink);
     },
   );
+  await deleteAudioClips(db, retiredAudioIds);
+  if (newAudioRecords.length) await db.sentenceAudio.bulkPut(newAudioRecords);
 
   finishSinkAfterCommit(sink, sinkTracked);
 
@@ -1342,6 +1351,7 @@ export async function mergeAdjacentSentences(
   const oldAudio = (await db.sentenceAudio.where('sentenceId').anyOf([firstId, secondId]).toArray()).filter(
     (row) => row.blob != null && row.blob.size !== 0,
   );
+  const mergeClipIds = await audioClipIdsBySentence(db, [firstId, secondId]);
   const audioA = oldAudio.find((row) => row.sentenceId === firstId);
   const audioB = oldAudio.find((row) => row.sentenceId === secondId);
   let newAudio: SentenceAudio | undefined;
@@ -1458,7 +1468,6 @@ export async function mergeAdjacentSentences(
       db.reviews,
       db.inbox,
       db.books,
-      db.sentenceAudio,
       db.plannerSessions,
       db.syncMeta,
       db.syncQueue,
@@ -1505,7 +1514,7 @@ export async function mergeAdjacentSentences(
       }
 
       for (const id of [firstId, secondId]) {
-        await cascadeRetireSentenceLocal(db, id, sink, keepStudyItemIds);
+        await cascadeRetireSentenceLocal(db, id, sink, keepStudyItemIds, mergeClipIds.get(id));
       }
       changedSessions = await dropSentencesFromOpenSessionsLocal(db, new Set([firstId, secondId]));
 
@@ -1539,10 +1548,11 @@ export async function mergeAdjacentSentences(
         sink.push({ entity: 'books', recordId: book.id, payload: updatedBook });
       }
 
-      if (newAudio) await db.sentenceAudio.put(newAudio);
       sinkTracked = await trackSinkInTransaction(sink);
     },
   );
+  await deleteAudioClips(db, [...mergeClipIds.values()].flat());
+  if (newAudio) await db.sentenceAudio.put(newAudio);
 
   finishSinkAfterCommit(sink, sinkTracked);
   for (const session of changedSessions) notifySync('planner_sessions', session.id, session);
@@ -1651,19 +1661,13 @@ export async function recutSentenceAudioFromSource(
     trimStartMs: undefined,
     trimEndMs: undefined,
   };
-  await db.transaction(
-    'rw',
-    db.sentenceAudio,
-    db.referenceAlignments,
-    db.referencePitchTracks,
-    async () => {
-      await db.sentenceAudio.put(updated);
-      // Derived caches are keyed by audio id, so they'd otherwise keep
-      // describing the old cut (stale pitch chart + kana ruler).
-      await db.referenceAlignments.delete(sentenceAudioId);
-      await db.referencePitchTracks.delete(sentenceAudioId);
-    },
-  );
+  await db.sentenceAudio.put(updated);
+  // Derived caches are keyed by audio id, so they'd otherwise keep
+  // describing the old cut (stale pitch chart + kana ruler).
+  await db.transaction('rw', db.referenceAlignments, db.referencePitchTracks, async () => {
+    await db.referenceAlignments.delete(sentenceAudioId);
+    await db.referencePitchTracks.delete(sentenceAudioId);
+  });
   void pushReferenceAudioUpdate(updated);
 
   return { durationMs: clip.durationMs };
@@ -1727,6 +1731,7 @@ export async function deleteBookCascade(bookId: string): Promise<void> {
   const sink: PendingSyncOp[] = [];
   let sinkTracked = false;
   let changedSessions: PlannerSession[] = [];
+  const clipIds = await audioClipIdsBySentence(db, orphanSentenceIds);
   await db.transaction(
     'rw',
     [
@@ -1738,7 +1743,6 @@ export async function deleteBookCascade(bookId: string): Promise<void> {
       db.sentenceGrammar,
       db.studyItems,
       db.inbox,
-      db.sentenceAudio,
       db.plannerSessions,
       db.syncMeta,
       db.syncQueue,
@@ -1746,7 +1750,7 @@ export async function deleteBookCascade(bookId: string): Promise<void> {
     ],
     async () => {
       for (const sentenceId of orphanSentenceIds) {
-        await cascadeRetireSentenceLocal(db, sentenceId, sink);
+        await cascadeRetireSentenceLocal(db, sentenceId, sink, new Set(), clipIds.get(sentenceId));
       }
       changedSessions = await dropSentencesFromOpenSessionsLocal(db, new Set(orphanSentenceIds));
       // Shared sentences survive — just drop this book's membership.
@@ -1769,6 +1773,7 @@ export async function deleteBookCascade(bookId: string): Promise<void> {
       sinkTracked = await trackSinkInTransaction(sink);
     },
   );
+  await deleteAudioClips(db, [...clipIds.values()].flat());
   finishSinkAfterCommit(sink, sinkTracked);
   for (const session of changedSessions) notifySync('planner_sessions', session.id, session);
 }
@@ -3231,7 +3236,7 @@ async function applySentenceAudioForPreview(
       };
     })
     .filter((audio): audio is SentenceAudio => Boolean(audio));
-  await db.transaction('rw', db.sentenceAudio, async () => {
+  await db.audio.transaction('rw', db.audio.sentenceAudio, async () => {
     const existingAudio = await db.sentenceAudio
       .where('sourceId')
       .equals(preview.source.id)
@@ -3655,7 +3660,6 @@ export async function restoreBackup(
     db.grammarRelationships,
     db.plannerSessions,
     db.settings,
-    db.sentenceAudio,
   ] as const;
 
   if (mode === 'replace') {
@@ -3697,9 +3701,9 @@ export async function restoreBackup(
       await db.settings.put(payload.settings);
       // Backups carry no audio, so keep the local clips of every restored
       // sentence; only clips whose sentence is gone after the replace are dropped.
-      const restoredSentenceIds = new Set(payload.sentences.map((sentence) => sentence.id));
-      await db.sentenceAudio.filter((clip) => !restoredSentenceIds.has(clip.sentenceId)).delete();
     });
+    const restoredSentenceIds = new Set(payload.sentences.map((sentence) => sentence.id));
+    await db.sentenceAudio.filter((clip) => !restoredSentenceIds.has(clip.sentenceId)).delete();
     return;
   }
 

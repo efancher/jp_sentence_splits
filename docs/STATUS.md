@@ -548,6 +548,15 @@ suites; real-Postgres checks also run on relevant pull requests.
 - **Review history reads:** Review reads meaning-choice and missed-reading history
   for the active card only, through existing indexes ([measured
   follow-up](PERFORMANCE_REVIEW_FOLLOWUP.md)).
+- **Audio clips in their own IndexedDB database (2026-12-13):** `sentenceAudio` (~880 MB of
+  blobs) moved out of the main database into `<db>-audio` so clip reads/writes/scans no longer
+  share a transaction queue with ordinary reads. On first launch `main.tsx` runs
+  `migrateLegacySentenceAudio` (60-row chunks, written to the new database before being deleted
+  from the old, resumable) behind an "Optimising audio storage…" message. Transactions that
+  used to include clips now do the audio step before/after commit (`audioClipIdsBySentence` /
+  `deleteAudioClips` in `repository.ts`; sync pulls apply `reference_audio` rows outside the
+  slice transaction). Planner cache invalidation maps `<db>-audio/sentenceAudio` mutations to the
+  main database's `sentenceAudio`.
 - **Audio hydrate scan gated (2026-12-13):** later iPhone reports showed the end-of-cycle
   "Hydrate scan: 0 missing" reading every `sentenceAudio` blob (~880 MB) for 9–37 s, and
   the same small tables (1–4k rows) reading in 0.5–26 s while it ran, though they take

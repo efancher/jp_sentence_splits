@@ -51,11 +51,11 @@ The items below retain unfinished work, optional refinements and future ideas.
      callers read one small table. Open decisions: Dexie schema version, whether it syncs
      or stays local-only (rebuildable from reviews/events), and an invalidation path that
      stays correct across pulls and sentence deletes.
-  3. **Audio blobs in their own Dexie database.** Row reads/writes and multi-MB clips share
-     one database, and IndexedDB serialises overlapping transactions within a database.
-     A separate database would stop a clip write stalling a `sentences` read. Needs a
-     copy-over migration and every `sentenceAudio` consumer updated; only worth it if
-     step 1 points at blobs.
+  3. **[x] Audio blobs in their own Dexie database (2026-12-13).** `sentenceAudio` now lives in
+     `<db>-audio` (`src/db/audioDatabase.ts`); `db.sentenceAudio` is a getter onto it. The legacy
+     store stays declared (empty) in the main schema so an interrupted move can never lose clips;
+     it can be dropped in a later schema version once every device has migrated. Remaining blob
+     tables (`sourceEpisodes`, attempts) could follow the same pattern.
   4. **Schedule sync around the page.** Generalise the idle gate: pause or throttle pull-page
      writes while a heavy page loads, or sync only after a quiet moment. Cheap but only moves
      the contention.

@@ -103,7 +103,7 @@ export function refreshStorageSnapshot(): Promise<void> {
       await Promise.all(
         SIZED_TABLES.filter((name) => db.tables.some((table) => table.name === name)).map(async (name) => {
           const begin = performance.now();
-          next.tableCounts[name] = await db.table(name).count();
+          next.tableCounts[name] = await (name === 'sentenceAudio' ? db.sentenceAudio : db.table(name)).count();
           next.countMs[name] = Math.round(performance.now() - begin);
           publish();
         }),

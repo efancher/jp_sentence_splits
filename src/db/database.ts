@@ -1,6 +1,7 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
 
 import { DB_NAME } from '../appConfig';
+import { AUDIO_DB_SUFFIX, AudioDatabase } from './audioDatabase';
 import type {
   AppSettings,
   Attempt,
@@ -90,7 +91,13 @@ export class GlossbookDatabase extends Dexie {
   importBatches!: EntityTable<ImportBatch, 'id'>;
   inbox!: EntityTable<InboxMembership, 'sentenceId'>;
   settings!: EntityTable<AppSettings, 'id'>;
-  sentenceAudio!: EntityTable<SentenceAudio, 'id'>;
+  /**
+   * Reference-audio clips: served from the separate audio database (`this.audio`, see audioDatabase.ts). The main
+   * schema still declares a legacy `sentenceAudio` store, emptied by `migrateLegacySentenceAudio` and reachable only
+   * as `table('sentenceAudio')`; it is kept (not dropped) so an interrupted migration can never lose clips.
+   */
+  declare readonly sentenceAudio: EntityTable<SentenceAudio, 'id'>;
+  readonly audio: AudioDatabase;
   syncMeta!: EntityTable<SyncMetaState, 'id'>;
   syncQueue!: EntityTable<SyncQueueItem, 'id'>;
   syncRecordMeta!: EntityTable<SyncRecordMeta, 'key'>;
@@ -170,6 +177,7 @@ export class GlossbookDatabase extends Dexie {
 
   constructor(name = DB_NAME) {
     super(name);
+    this.audio = new AudioDatabase(`${name}${AUDIO_DB_SUFFIX}`);
 
     this.version(1).stores({
       books: 'id, title, archived, updatedAt, lastOpenedAt',
@@ -762,6 +770,18 @@ export class GlossbookDatabase extends Dexie {
     this.version(31).stores({
       gameRounds: null,
     });
+
+    // Dexie installed the legacy store as a plain `sentenceAudio` property; point it at the audio database.
+    Object.defineProperty(this, 'sentenceAudio', {
+      configurable: true,
+      enumerable: false,
+      get: () => this.audio.sentenceAudio,
+    });
+  }
+
+  override close(options?: { disableAutoOpen: boolean }): void {
+    super.close(options);
+    this.audio.close(options);
   }
 }
 
@@ -814,7 +834,7 @@ export async function withDbReopenOnStale<T>(work: () => Promise<T>): Promise<T>
     if (!isStaleIdbConnectionError(error)) throw error;
     const db = getDb();
     db.close();
-    await db.open();
+    await Promise.all([db.open(), db.audio.open()]);
     return work();
   }
 }
