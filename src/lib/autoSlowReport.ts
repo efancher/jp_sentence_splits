@@ -1,15 +1,15 @@
 // Automatic slow-page reports. A page that sits on a "Loading…" placeholder for
-// 15s+ (or hits the 60s give-up) files the same report as the banner's
+// 8s+ (or hits the 60s give-up) files the same report as the banner's
 // "Report slow page" button, so the problem reaches /issues without the learner
 // having to notice, tap and wait. Rate-limited so one stuck page cannot flood
 // the reports table.
 
 import type { PageTiming } from './pageTiming';
 
-/** Slow enough to be a fault rather than a busy moment (the banner starts at 5s). */
-export const AUTO_REPORT_MS = 15_000;
-const PER_PATH_COOLDOWN_MS = 6 * 60 * 60 * 1000;
-const MAX_PER_DAY = 5;
+/** Slow enough to be a fault on a phone rather than a busy moment (the banner starts at 5s). Was 15s until 2026-12-13, which hid most iPhone slowness. */
+export const AUTO_REPORT_MS = 8_000;
+const PER_PATH_COOLDOWN_MS = 1 * 60 * 60 * 1000;
+const MAX_PER_DAY = 12;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STORAGE_KEY = 'autoSlowReports:v1';
 

@@ -559,9 +559,9 @@ suites; real-Postgres checks also run on relevant pull requests.
   count timings, `persisted`, and a once-per-session timed read of the strength-scan tables
   (`tableReadMs`, flagged `syncRunning`). Follow-up options are on the ROADMAP ("IndexedDB
   slowness on iPhone").
-- **Slow-page reports:** a page that stays on "Loading…" for 15 s or hits the 60 s
+- **Slow-page reports:** a page that stays on "Loading…" for 8 s or hits the 60 s
   give-up files the same sync-issue page report as the banner's "Report slow page"
-  button (`src/lib/autoSlowReport.ts`), at most once per path per 6 h and 5 a day,
+  button (`src/lib/autoSlowReport.ts`), at most once per path per hour and 12 a day (loosened 2026-12-13 from 15 s, 6 h and 5, which let most iPhone slowness go unreported),
   and not while the app is backgrounded. Clip audio still loading after 20 s is
   reported via `watchSlowOperation` (`src/lib/slowOperation.ts`). Book detail records
   per-read step timings in the report's `stepRuns`. On 2026-11-29 `introducedCount`
