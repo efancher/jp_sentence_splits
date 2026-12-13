@@ -25,6 +25,21 @@ import { parseReadingFlagNote } from '../lib/readingFlagFix';
  * scripts/list-card-issues.ts / scripts/list-sync-issues.ts for a future
  * Claude session) until reviewed in one sitting.
  */
+/**
+ * Diagnostic snapshots run to hundreds of KB (page text, step timings, logs). A closed `<details>` still
+ * puts its text in the DOM, and a few open reports made this page take 72 s+ to load on an iPhone, so
+ * the text is only rendered once the section is opened.
+ */
+function DiagnosticsDetails({ label, text }: { label: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="muted">{label}</summary>
+      {open ? <pre className="conflict-pre">{text}</pre> : null}
+    </details>
+  );
+}
+
 interface ChunkIssueGroup {
   key: string;
   status: ChunkIssueReport['status'];
@@ -272,10 +287,7 @@ export function CardIssuesPage() {
                   · {new Date(report.createdAt).toLocaleString()}
                 </div>
                 <div>{report.note}</div>
-                <details>
-                  <summary className="muted">Diagnostics snapshot</summary>
-                  <pre className="conflict-pre">{report.diagnosticsSnapshot}</pre>
-                </details>
+                <DiagnosticsDetails label="Diagnostics snapshot" text={report.diagnosticsSnapshot} />
                 <div className="row" style={{ justifyContent: 'flex-end' }}>
                   {report.status === 'open' ? (
                     <button
@@ -321,10 +333,7 @@ export function CardIssuesPage() {
                 </div>
                 <div>{report.note}</div>
                 {report.diagnostics ? (
-                  <details>
-                    <summary className="muted">Captured diagnostics</summary>
-                    <pre className="conflict-pre">{report.diagnostics}</pre>
-                  </details>
+                  <DiagnosticsDetails label="Captured diagnostics" text={report.diagnostics} />
                 ) : null}
                 <div
                   className="row"

@@ -56,4 +56,20 @@ describe('CardIssuesPage reading checks', () => {
     expect(await screen.findByText('Authoring issues (chunks & meanings)')).toBeInTheDocument();
     expect(screen.queryByText(/Reading checks/)).not.toBeInTheDocument();
   });
+
+  it("keeps a sync report's diagnostics snapshot out of the page until it is opened", async () => {
+    await getDb().syncIssueReports.put({
+      id: createId('sync_issue'),
+      note: 'slow page',
+      diagnosticsSnapshot: 'SNAPSHOT-BODY',
+      status: 'open',
+      createdAt: '2026-12-13T00:00:00.000Z',
+      updatedAt: '2026-12-13T00:00:00.000Z',
+    });
+    renderPage();
+    const summary = await screen.findByText('Diagnostics snapshot');
+    expect(screen.queryByText('SNAPSHOT-BODY')).not.toBeInTheDocument();
+    await userEvent.click(summary);
+    expect(await screen.findByText('SNAPSHOT-BODY')).toBeInTheDocument();
+  });
 });

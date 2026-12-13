@@ -551,8 +551,9 @@ suites; real-Postgres checks also run on relevant pull requests.
 - **Reader strength shading waits for sync (2026-12-13):** iPhone slow-page reports showed
   the five-table `wordStrengths` scan taking 24 s during a sync pull and stalling the
   Reader's own reads (`sentences` 17 s for 21 rows). The scan now waits for sync to go
-  idle (`whenSyncIdle`, capped at 20 s). Not yet explained: `/issues` stuck on "Loading…"
-  for 72 s+.
+  idle (`whenSyncIdle`, capped at 20 s). `/issues` stuck on "Loading…" for 72 s+ was the
+  open slow-page reports' multi-hundred-KB diagnostics snapshots sitting in the DOM inside
+  closed `<details>`; they now render only when opened.
 - **Slow-page reports:** a page that stays on "Loading…" for 15 s or hits the 60 s
   give-up files the same sync-issue page report as the banner's "Report slow page"
   button (`src/lib/autoSlowReport.ts`), at most once per path per 6 h and 5 a day,
