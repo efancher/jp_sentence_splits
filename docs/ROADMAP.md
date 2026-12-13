@@ -33,6 +33,37 @@ The items below retain unfinished work, optional refinements and future ideas.
   The `repository.ts` split these notes tracked is done except core; see
   `docs/ARCHITECTURE.md` for the current layout.
 
+- [~] **IndexedDB slowness on iPhone (opened 2026-12-13).** Slow-page reports showed a
+  12k-row whole-table scan taking 24 s (~2 ms/row against the 0.3–0.5 ms the planner
+  assumes) and a 21-row `bulkGet` taking 17 s while sync was pulling, so the working
+  theory is transactions queuing behind sync writes, not table size. Shipped: the
+  Reader's strength scan waits for sync to go idle; `/issues` renders diagnostics
+  snapshots only when opened; the slow-page report's `storage` block now publishes
+  progressively and carries per-table count timings, `persisted()` and a once-per-session
+  timed read of the five strength-scan tables with a `syncRunning` flag
+  (`src/lib/storageDiagnostics.ts`). Next, in order, each gated on what step 1's reports show:
+  1. **Read the new `storage` block** from the next few slow-page reports
+     (`npm run issues:list-sync`): per-table ms/row with and without sync, `persisted`,
+     usage vs quota. Decides which of the rest is worth doing.
+  2. **Stored word strengths.** The Reader, planner and review code each rebuild the same
+     numbers by scanning links, study items, reviews, events and vocab. Keep a small local
+     `wordStrength` table updated when a review or learning event is written, so those
+     callers read one small table. Open decisions: Dexie schema version, whether it syncs
+     or stays local-only (rebuildable from reviews/events), and an invalidation path that
+     stays correct across pulls and sentence deletes.
+  3. **Audio blobs in their own Dexie database.** Row reads/writes and multi-MB clips share
+     one database, and IndexedDB serialises overlapping transactions within a database.
+     A separate database would stop a clip write stalling a `sentences` read. Needs a
+     copy-over migration and every `sentenceAudio` consumer updated; only worth it if
+     step 1 points at blobs.
+  4. **Schedule sync around the page.** Generalise the idle gate: pause or throttle pull-page
+     writes while a heavy page loads, or sync only after a quiet moment. Cheap but only moves
+     the contention.
+  5. **Trim rarely-needed, often-read data** (old learning events/reviews summarised, sync-report
+     snapshots capped when stored). Small tables here, so lowest payoff.
+  6. **SQLite-wasm on OPFS** instead of IndexedDB. Fixes it for good but rewrites persistence
+     and sync; only if 1–4 fail.
+
 - [~] **Phase 5 — Vocabulary/kanji relationships.** Implemented and covered by
   repository/component tests. The original interactive confirm-vocabulary
   manual verification remains unrecorded; retain it as a verification follow-up.

@@ -12,9 +12,9 @@ import { useActiveSession } from '../hooks/useActiveSession';
 import { summarizePageTimings, summarizeStepRuns, trackPageLoad } from '../lib/pageTiming';
 import { loadWordFrequency } from '../lib/wordFrequency';
 import { registerReportContext } from '../lib/reportContext';
-import { getStorageSnapshot, probeIdb, refreshStorageSnapshot } from '../lib/storageDiagnostics';
+import { getStorageSnapshot, probeIdb, probeTableReads, refreshStorageSnapshot } from '../lib/storageDiagnostics';
 import { getRecentSyncLogs } from '../sync/logger';
-import { getSyncProgress } from '../sync/progress';
+import { getSyncProgress, whenSyncIdle } from '../sync/progress';
 
 const NAV = [
   { to: '/', label: 'Home', end: true },
@@ -88,7 +88,11 @@ export function AppShell() {
 
   // Table sizes for slow-page reports: counted once the app has settled, and again whenever a report is built.
   useEffect(() => {
-    const timer = window.setTimeout(() => void refreshStorageSnapshot(), 5_000);
+    const timer = window.setTimeout(() => {
+      void refreshStorageSnapshot();
+      // Once per session, after sync settles (or a minute passes; the result is then flagged `syncRunning`).
+      void whenSyncIdle(60_000).then(() => probeTableReads());
+    }, 5_000);
     return () => window.clearTimeout(timer);
   }, []);
 

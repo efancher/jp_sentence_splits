@@ -553,7 +553,12 @@ suites; real-Postgres checks also run on relevant pull requests.
   Reader's own reads (`sentences` 17 s for 21 rows). The scan now waits for sync to go
   idle (`whenSyncIdle`, capped at 20 s). `/issues` stuck on "Loading…" for 72 s+ was the
   open slow-page reports' multi-hundred-KB diagnostics snapshots sitting in the DOM inside
-  closed `<details>`; they now render only when opened.
+  closed `<details>`; they now render only when opened. None of those four reports carried
+  the `storage` snapshot, because it was published only after every probe finished, which a
+  backed-up IndexedDB never allowed. It now publishes piece by piece (`state`), with per-table
+  count timings, `persisted`, and a once-per-session timed read of the strength-scan tables
+  (`tableReadMs`, flagged `syncRunning`). Follow-up options are on the ROADMAP ("IndexedDB
+  slowness on iPhone").
 - **Slow-page reports:** a page that stays on "Loading…" for 15 s or hits the 60 s
   give-up files the same sync-issue page report as the banner's "Report slow page"
   button (`src/lib/autoSlowReport.ts`), at most once per path per 6 h and 5 a day,
