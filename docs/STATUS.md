@@ -548,6 +548,12 @@ suites; real-Postgres checks also run on relevant pull requests.
 - **Review history reads:** Review reads meaning-choice and missed-reading history
   for the active card only, through existing indexes ([measured
   follow-up](PERFORMANCE_REVIEW_FOLLOWUP.md)).
+- **Audio hydrate scan gated (2026-12-13):** later iPhone reports showed the end-of-cycle
+  "Hydrate scan: 0 missing" reading every `sentenceAudio` blob (~880 MB) for 9–37 s, and
+  the same small tables (1–4k rows) reading in 0.5–26 s while it ran, though they take
+  ~100 ms uncontended. Cycle-end hydration now runs only after a pull stored new
+  metadata-only clip rows (`markAudioHydrationPending`, persisted in localStorage) or
+  once a day; Settings/resync still always scan.
 - **Reader strength shading waits for sync (2026-12-13):** iPhone slow-page reports showed
   the five-table `wordStrengths` scan taking 24 s during a sync pull and stalling the
   Reader's own reads (`sentences` 17 s for 21 rows). The scan now waits for sync to go

@@ -54,7 +54,11 @@ import {
   toRemoteRow,
   remoteToSettings,
 } from './mappers';
-import { hydrateMissingReferenceAudio, hydrateReferenceAudioAfterCycle } from './audioSync';
+import {
+  hydrateMissingReferenceAudio,
+  hydrateReferenceAudioAfterCycle,
+  markAudioHydrationPending,
+} from './audioSync';
 import { getSupabase } from './supabaseClient';
 import { conflictContentsMatch } from './conflictDiff';
 import { syncLog } from './logger';
@@ -2045,6 +2049,7 @@ export async function applyRemoteUpsert(
       await db.inbox.put(remoteToInbox(remote));
       break;
     case 'reference_audio': {
+      markAudioHydrationPending();
       // Metadata only — blobs download on demand (hydrateMissingReferenceAudio
       // after the pull, or the play-time self-heal in nativeAudio.ts).
       const meta = remoteToReferenceAudio(remote);

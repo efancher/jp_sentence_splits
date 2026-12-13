@@ -308,6 +308,7 @@ export async function resyncReferenceAudio(): Promise<number> {
     });
   }
 
+  markAudioHydrationPending();
   // Background: this can be hundreds of downloads; don't hold the caller's UI.
   void hydrateMissingReferenceAudio().catch((error) => {
     syncLog('warn', error instanceof Error ? error.message : String(error), 'AUDIO_HYDRATE');
@@ -417,25 +418,52 @@ export function hydrateMissingReferenceAudio(): Promise<number> {
   return hydrateInFlight;
 }
 
-/** After a scan that found nothing to download, cycle-triggered hydration sleeps this long. */
-const CYCLE_HYDRATE_QUIET_MS = 10 * 60_000;
+/** With no new clip rows, still re-check this often in case a blob was lost locally. */
+const CYCLE_HYDRATE_FULL_SCAN_MS = 24 * 60 * 60_000;
 /** First cycle-triggered scan waits this long after launch so it doesn't contend with the first screens. */
 const CYCLE_HYDRATE_STARTUP_DELAY_MS = 20_000;
+const HYDRATE_PENDING_KEY = 'audioHydrate:pending';
+const HYDRATE_LAST_CLEAN_KEY = 'audioHydrate:lastCleanAt';
 const moduleLoadedAt = Date.now();
-let lastCleanScanAt = 0;
+
+function readStorage(key: string): string | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Private mode: the daily rescan still covers it.
+  }
+}
+
+/** A pull just stored metadata-only clip rows, so the next cycle-end scan has something to download. */
+export function markAudioHydrationPending(): void {
+  writeStorage(HYDRATE_PENDING_KEY, '1');
+}
 
 /**
  * Hydration as run at the end of a sync cycle. The scan reads every
- * `sentenceAudio` row *including its blob* (IndexedDB cannot skip values), so
- * doing it after each save-triggered cycle kept IndexedDB busy and stalled page
- * loads. Skip it shortly after launch and for a while after a scan that found
- * nothing missing; explicit callers (Settings, resync) use
- * `hydrateMissingReferenceAudio` and always scan.
+ * `sentenceAudio` row *including its blob* (IndexedDB cannot skip values); on a
+ * ~900MB table that held IndexedDB for 9-37s per scan and stalled page loads
+ * (iPhone reports, 2026-12-13). So it runs only when a pull stored new
+ * metadata-only clip rows (`markAudioHydrationPending`, persisted across
+ * launches) or a day has passed since the last clean scan. Explicit callers
+ * (Settings, resync) use `hydrateMissingReferenceAudio` and always scan.
  */
 export async function hydrateReferenceAudioAfterCycle(): Promise<number> {
   const now = Date.now();
   if (now - moduleLoadedAt < CYCLE_HYDRATE_STARTUP_DELAY_MS) return 0;
-  if (now - lastCleanScanAt < CYCLE_HYDRATE_QUIET_MS) return 0;
+  const pending = readStorage(HYDRATE_PENDING_KEY) === '1';
+  const lastClean = Number(readStorage(HYDRATE_LAST_CLEAN_KEY) ?? 0);
+  if (!pending && now - lastClean < CYCLE_HYDRATE_FULL_SCAN_MS) return 0;
   return hydrateMissingReferenceAudio();
 }
 
@@ -453,7 +481,8 @@ async function hydrateOnce(): Promise<number> {
   );
   syncLog('debug', `Hydrate scan: ${missing.length} missing, ${Date.now() - scanStart}ms`, 'AUDIO_HYDRATE');
   if (missing.length === 0) {
-    lastCleanScanAt = Date.now();
+    writeStorage(HYDRATE_PENDING_KEY, null);
+    writeStorage(HYDRATE_LAST_CLEAN_KEY, String(Date.now()));
     return 0;
   }
 
