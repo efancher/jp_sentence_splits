@@ -673,8 +673,7 @@ Search), so the recommendation guides without gating. The **`ProgressPage`**
 (`/progress`, also in the AppShell nav) is the standalone "how am I doing"
 screen, read-only and recomputed on load (nothing stored). Since 2026-12-14 it
 follows the sentence-led flow. Panels: "Sentence lessons" (14-day
-supply/outcome/quality), "Episodes" (`buildEpisodeProgress`: per chapter,
-sentences reached at each lesson-event stage), **Write check**
+supply/outcome/quality), **Write check**
 (`src/lib/writeCheckReport.ts` / `getWriteCheckReport`: whole-sentence
 `production_attempt` events in 30 days by the learner's own Easy / Struggled /
 Needed help rating, attempts with no hint or reference opened, attempts per
@@ -694,7 +693,7 @@ books, no native audio, no word analysis, a phrase count Ear tiles/Dictation
 reject, or outside the `SHADOW_POOL_BOOK_LIMIT` shadowing pool).
 The card-era panels (Vocabulary and Grammar ladders, Words learned, New-card
 backlog, Skill coverage, Sentence mastery rungs, Self-rating check, Leech list,
-What to work on, Blind spots) were removed from the page on 2026-12-14. Their
+What to work on, Blind spots) and the per-episode panel (`buildEpisodeProgress`) were removed from the page on 2026-12-14. Their
 builders (`blindSpots.ts`, `errorMix.ts`, `selfRatingCalibration.ts`,
 `skillCoverage.ts`, `velocity.ts`, `leechList.ts`, `masteryArc.ts`) and
 repository fetchers still exist; `SentenceDeepDivePage` still uses the mastery
