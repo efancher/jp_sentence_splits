@@ -241,6 +241,17 @@ describe('orderByStrictIPlusOne', () => {
     expect(orderByStrictIPlusOne(items, known)).toEqual(['sky-1', 'sky-2', 'sea-1', 'sky-sea', 'sky-rain']);
   });
 
+  it('breaks a tie between equally unlocking words by how many multi-piece sentences each brings closer', () => {
+    const items: IPlusOneItem[] = [
+      sentence('sky-1', '猫', '空'),
+      sentence('sea-1', '猫', '海'),
+      // Both words complete one sentence alone; 海 also appears in two sentences that need one more new word.
+      sentence('sea-rain', '海', '雨'),
+      sentence('sea-wind', '海', '風'),
+    ];
+    expect(orderByStrictIPlusOne(items, known)[0]).toBe('sea-1');
+  });
+
   it('prefers a word already met once over a more widely shared new one', () => {
     const items: IPlusOneItem[] = [
       sentence('shared-a', '猫', '空'),

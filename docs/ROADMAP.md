@@ -974,7 +974,9 @@ give a pattern a few "I knew it" taps and see it turn green; open /progress and
 check the counts move. Left over: any grammar study surface. Strict i+1 (2026-11-16, default): `orderByStrictIPlusOne` serves every
 nothing-new sentence before adding one piece, then the sentences that piece
 completes, and builds top-ups on today's session; the learner chose literal
-strict over capping the 482 nothing-new sentences on 2026-11-16 data. Open:
+strict over capping the 482 nothing-new sentences on 2026-11-16 data. 2026-12-14: the next piece is
+picked by unlock reach (each unserved sentence containing it counts 1/cost², so words that also bring
+two-or-three-piece sentences closer win near-ties), not just by sentences it completes alone. Open:
 tie-breaks inside a run use membership row order, not true reading order or
 episode spread.
 **Grammar check use, first read 2026-11-16 (cloud copy, read-only):** 14 grammar calls

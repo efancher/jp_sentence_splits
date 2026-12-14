@@ -139,6 +139,9 @@ export function orderByIPlusOne(
   return ordered;
 }
 
+/** Fixed-point scale for the strict ordering's unlock reach (sums of 1/cost²), so incremental updates never drift. */
+const REACH_SCALE = 1_000_000;
+
 const LEVELS = ['N5', 'N4', 'N3', 'N2', 'N1'] as const;
 /** Share of a level's patterns (those the pool actually uses) the learner must have met before the next level opens. */
 export const GRAMMAR_LEVEL_OPEN_AT = 0.6;
@@ -207,9 +210,10 @@ function lemmaWeightsOf(items: readonly IPlusOneItem[]): Map<string, number> {
  *
  * 1. Every sentence with nothing outside the list comes first: those carrying known-but-shaky words (`weak`) before
  *    the rest, the shakiest first, then episodes with more started sentences, then reading order.
- * 2. Only when none is left is one new piece added: the cost-1 piece (a word, or a curated grammar entry at the
- *    learner's level) whose sentences have it as their only new piece, preferring a word already met once
- *    (`reinforce`), then the most such sentences (scaled by `lemmaWeight`). The sentence introducing it comes next,
+ * 2. Only when none is left is one new piece added: a cost-1 piece (a word, or a curated grammar entry at the
+ *    learner's level) that some sentence has as its only new piece, preferring a word already met once
+ *    (`reinforce`), then the greatest unlock reach (scaled by `lemmaWeight`): each unserved sentence containing the
+ *    piece counts 1/cost², so sentences it completes alone dominate and ones it only brings closer break near-ties. The sentence introducing it comes next,
  *    and the piece joins the list, so step 1 then serves every sentence it completed before anything else is added.
  * 3. With no single-piece sentence left, the cheapest remaining sentence brings in all its pieces at once.
  *
@@ -274,6 +278,19 @@ export function orderByStrictIPlusOne(
     set?.delete(entry);
     if (set?.size === 0) sole.delete(piece!);
   };
+  /**
+   * Unlock reach of each new piece: what learning it brings the not-yet-served sentences containing it closer to.
+   * A sentence still needing `cost` pieces contributes 1/cost² (integer-scaled so the running sums stay exact): 1
+   * if the piece completes it alone, ¼ when one other piece is still missing, and so on. Maintained incrementally
+   * as sentences are served and pieces learned.
+   */
+  const reach = new Map<string, number>();
+  const contribution = (entry: Entry) => (entry.cost > 0 ? Math.round(REACH_SCALE / (entry.cost * entry.cost)) : 0);
+  const shiftReach = (entry: Entry, sign: 1 | -1) => {
+    const amount = contribution(entry) * sign;
+    if (amount === 0) return;
+    for (const piece of entry.pieces.keys()) reach.set(piece, (reach.get(piece) ?? 0) + amount);
+  };
   for (const entry of entries) {
     for (const piece of entry.pieces.keys()) {
       const list = byPiece.get(piece) ?? [];
@@ -281,6 +298,7 @@ export function orderByStrictIPlusOne(
       byPiece.set(piece, list);
     }
     if (entry.cost === 1) addSole(entry);
+    shiftReach(entry, 1);
   }
 
   const easiest = (a: Entry, b: Entry) => b.momentum - a.momentum || a.position - b.position;
@@ -291,6 +309,7 @@ export function orderByStrictIPlusOne(
   const ordered: string[] = [];
   const serve = (entry: Entry) => {
     if (entry.cost === 1) dropSole(entry);
+    shiftReach(entry, -1);
     entry.done = true;
     ordered.push(entry.id);
   };
@@ -303,10 +322,14 @@ export function orderByStrictIPlusOne(
       for (const entry of byPiece.get(piece) ?? []) {
         if (entry.done || !entry.pieces.has(piece)) continue;
         if (entry.cost === 1) dropSole(entry);
+        shiftReach(entry, -1);
         entry.cost -= entry.pieces.get(piece)!;
         entry.pieces.delete(piece);
         if (entry.pieces.size === 0) unlocked.push(entry);
-        else if (entry.cost === 1) addSole(entry);
+        else {
+          if (entry.cost === 1) addSole(entry);
+          shiftReach(entry, 1);
+        }
       }
     }
     // Only called once `ready` is used up, so the sentences a new piece completed are served next.
@@ -323,7 +346,7 @@ export function orderByStrictIPlusOne(
     const firstOf = (set: Set<Entry>) => [...set].reduce((a, b) => (easiest(b, a) < 0 ? b : a));
     let best: { piece: string; set: Set<Entry>; reinforce: number; value: number } | undefined;
     for (const [piece, set] of sole) {
-      const candidate = { piece, set, reinforce: Number(reinforces(piece)), value: weightOf(piece) * set.size };
+      const candidate = { piece, set, reinforce: Number(reinforces(piece)), value: weightOf(piece) * (reach.get(piece) ?? 0) };
       if (
         !best ||
         (candidate.reinforce - best.reinforce ||
