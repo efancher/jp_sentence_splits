@@ -224,6 +224,27 @@ describe('ReaderPage (always-available chapter read-along)', () => {
     expect(await getDb().reviews.count()).toBe(0);
   });
 
+  it('deletes a sentence from its walkthrough after an inline confirmation', async () => {
+    await seedBook();
+    const user = userEvent.setup();
+    renderReaderPage('/books/book-1/read');
+    await screen.findByText('本を読みます。');
+    const before = await getDb().sentences.count();
+    await user.click(screen.getAllByRole('button', { name: 'Walk through' })[0]!);
+    await screen.findByRole('region', { name: 'Sentence walkthrough' });
+
+    await user.click(screen.getByRole('button', { name: 'Delete sentence' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Delete sentence' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Delete sentence' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    await waitFor(async () => {
+      const live = (await getDb().sentences.toArray()).filter((sentence) => !sentence.deletedAt);
+      expect(live.length).toBe(before - 1);
+    });
+  });
+
   it('hides the sentence\'s Japanese above the Write check and brings it back afterwards', async () => {
     await seedBook();
     const now = new Date().toISOString();

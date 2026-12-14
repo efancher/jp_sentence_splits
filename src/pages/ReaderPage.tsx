@@ -52,7 +52,7 @@ import { mergeChapterConstructionDrafts, mergeChapterWalkthroughs } from '../lib
 import { WordGlossList, type CompareAids } from '../components/TargetLessonCard';
 import { whenSyncIdle } from '../sync/progress';
 import { getPiecePracticeCandidates } from '../db/repo/piecePractice';
-import { ensureDefaultBookChapter, getDb, getEpisodeFocus, getSavedWordStatus, getReaderEvidenceLevels, getStrengthKnownExpressions, readRowsByKeys, readSentenceAudioKeys, readSentenceAudioByIds, listSentenceLearningEvents, logGlossDecision, logSentenceLearningEvent, resetSentenceWalkthrough, ensureVocabularyItem, getWordMeaningCheckTarget, getReadingCheckTarget, READER_STRENGTH_CACHE_MS, readSettings, updateSettings, withoutUnseenAiLinks, loadOtherWordContexts } from '../db/repository';
+import { ensureDefaultBookChapter, getDb, getEpisodeFocus, getSavedWordStatus, getReaderEvidenceLevels, getStrengthKnownExpressions, readRowsByKeys, readSentenceAudioKeys, readSentenceAudioByIds, listSentenceLearningEvents, logGlossDecision, logSentenceLearningEvent, resetSentenceWalkthrough, ensureVocabularyItem, getWordMeaningCheckTarget, getReadingCheckTarget, READER_STRENGTH_CACHE_MS, readSettings, updateSettings, withoutUnseenAiLinks, loadOtherWordContexts, deleteSentenceCascade } from '../db/repository';
 import type { WordContext } from '../lib/wordContexts';
 import { registerReportContext } from '../lib/reportContext';
 import type { BookSentence, Sentence, SentenceAudio, StructureDraftChunk } from '../domain/types';
@@ -160,6 +160,8 @@ export function ReaderPage() {
     () => new Set(),
   );
   const [walkthroughId, setWalkthroughId] = useState<string>();
+  // Inline two-step delete (window.confirm is a silent no-op in the installed iOS PWA).
+  const [deleteState, setDeleteState] = useState<{ sentenceId: string; phase: 'confirm' | 'deleting' } | undefined>();
   /** Sentence whose Write check is open; its Japanese and word help stay hidden meanwhile. */
   const [writeCheckId, setWriteCheckId] = useState<string>();
   const walkthroughProductionPrep = useLiveQuery(
@@ -1875,6 +1877,41 @@ export function ReaderPage() {
                         );
                       })()
                     : null}
+                  {walkthroughId === row.sentence.id ? (
+                    deleteState?.sentenceId === row.sentence.id ? (
+                      <div className="row" role="group" aria-label="Delete sentence">
+                        <span className="muted">Delete this sentence everywhere?</span>
+                        <button
+                          type="button"
+                          className="danger"
+                          disabled={deleteState.phase === 'deleting'}
+                          onClick={async () => {
+                            const id = row.sentence.id;
+                            setDeleteState({ sentenceId: id, phase: 'deleting' });
+                            try {
+                              await deleteSentenceCascade(id);
+                              setDeleteState(undefined);
+                              setWalkthroughId(undefined);
+                              // Leave the now-missing lesson URL; the live query drops the row.
+                              if (lessonSentenceId) navigate(`/books/${bookId}/read${chapterId ? `?chapter=${encodeURIComponent(chapterId)}` : ''}`, { replace: true });
+                            } catch (error) {
+                              setDeleteState(undefined);
+                              window.alert(error instanceof Error ? error.message : String(error));
+                            }
+                          }}
+                        >
+                          {deleteState.phase === 'deleting' ? 'Deleting…' : 'Confirm delete'}
+                        </button>
+                        <button type="button" disabled={deleteState.phase === 'deleting'} onClick={() => setDeleteState(undefined)}>Cancel</button>
+                      </div>
+                    ) : (
+                      <div className="row">
+                        <button type="button" className="danger" onClick={() => setDeleteState({ sentenceId: row.sentence.id, phase: 'confirm' })}>
+                          Delete sentence
+                        </button>
+                      </div>
+                    )
+                  ) : null}
                 </div>
               </div>
             </div>
