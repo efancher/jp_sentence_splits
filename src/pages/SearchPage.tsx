@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 
@@ -24,6 +24,8 @@ type FilterKey =
   | 'missing_translation'
   | 'missing_analysis';
 
+const PAGE_SIZE = 100;
+
 export function SearchPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
@@ -32,7 +34,11 @@ export function SearchPage() {
   const [newBookTitle, setNewBookTitle] = useState('');
   const [message, setMessage] = useState('');
   const [confirmDeleteSelected, setConfirmDeleteSelected] = useState(false);
-  const results = useLiveQuery(() => searchAll(query), [query]);
+  // Typing updates `query` immediately; the heavy search/render follows the
+  // deferred value so the input never waits on thousands of result cards.
+  const deferredQuery = useDeferredValue(query);
+  const [showCount, setShowCount] = useState(PAGE_SIZE);
+  const results = useLiveQuery(() => searchAll(deferredQuery), [deferredQuery]);
   const meta = useLiveQuery(async () => {
     const db = getDb();
     return {
@@ -45,7 +51,7 @@ export function SearchPage() {
   }, []);
 
   const filteredSentences = useMemo(() => {
-    const sentences = query ? (results?.sentences ?? []) : (meta?.sentences ?? []);
+    const sentences = deferredQuery ? (results?.sentences ?? []) : (meta?.sentences ?? []);
     const inboxIds = new Set((meta?.inbox ?? []).map((item) => item.sentenceId));
     const analysisById = new Map(
       (meta?.analyses ?? []).map((item) => [item.sentenceId, item]),
@@ -81,9 +87,27 @@ export function SearchPage() {
           return true;
       }
     });
-  }, [filter, meta, query, results]);
+  }, [filter, meta, deferredQuery, results]);
 
-  const books = query ? results?.books ?? [] : [];
+  const membershipsBySentence = useMemo(() => {
+    const map = new Map<string, NonNullable<typeof meta>['bookSentences']>();
+    for (const item of meta?.bookSentences ?? []) {
+      const list = map.get(item.sentenceId);
+      if (list) list.push(item);
+      else map.set(item.sentenceId, [item]);
+    }
+    return map;
+  }, [meta]);
+  const bookById = useMemo(
+    () => new Map((meta?.books ?? []).map((book) => [book.id, book])),
+    [meta],
+  );
+  const inboxSentenceIds = useMemo(
+    () => new Set((meta?.inbox ?? []).map((item) => item.sentenceId)),
+    [meta],
+  );
+
+  const books = deferredQuery ? results?.books ?? [] : [];
   const activeBooks = (meta?.books ?? []).filter((book) => !book.archived);
 
   async function addSelectedToBook() {
@@ -106,7 +130,10 @@ export function SearchPage() {
         <h2 style={{ margin: 0 }}>Search</h2>
         <input
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setShowCount(PAGE_SIZE);
+          }}
           placeholder="Japanese, English, vocab, book title…"
           aria-label="Search"
         />
@@ -260,7 +287,7 @@ export function SearchPage() {
           </div>
         ) : null}
         {message ? <div className="status-pill complete">{message}</div> : null}
-        {filteredSentences.map((sentence) => (
+        {filteredSentences.slice(0, showCount).map((sentence) => (
           <article key={sentence.id} className="list-card">
             <label className="selection-control">
               <input
@@ -278,13 +305,10 @@ export function SearchPage() {
             <div className="jp">{sentence.japanese}</div>
             <div className="muted">{sentence.translation}</div>
             <div className="row">
-              {(meta?.bookSentences ?? [])
-                .filter((item) => item.sentenceId === sentence.id)
+              {[...(membershipsBySentence.get(sentence.id) ?? [])]
                 .sort((a, b) => a.position - b.position)
                 .map((membership) => {
-                  const book = meta?.books.find(
-                    (item) => item.id === membership.bookId,
-                  );
+                  const book = bookById.get(membership.bookId);
                   return (
                     <Link
                       key={membership.id}
@@ -296,9 +320,7 @@ export function SearchPage() {
                     </Link>
                   );
                 })}
-              {(meta?.inbox ?? []).some(
-                (item) => item.sentenceId === sentence.id,
-              ) ? (
+              {inboxSentenceIds.has(sentence.id) ? (
                 <Link to="/inbox">
                   <button type="button">Open in Inbox</button>
                 </Link>
@@ -306,6 +328,11 @@ export function SearchPage() {
             </div>
           </article>
         ))}
+        {filteredSentences.length > showCount ? (
+          <button type="button" onClick={() => setShowCount((n) => n + PAGE_SIZE)}>
+            Show more ({filteredSentences.length - showCount} remaining)
+          </button>
+        ) : null}
         {!filteredSentences.length ? (
           <p className="muted">No matching sentences.</p>
         ) : null}
