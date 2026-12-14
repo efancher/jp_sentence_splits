@@ -671,101 +671,34 @@ bucket was touched) and a direct-access shortcut row
 (Books/Grammar/Review/Words/Pronunciation/Pitch-accent drill/Progress/
 Search), so the recommendation guides without gating. The **`ProgressPage`**
 (`/progress`, also in the AppShell nav) is the standalone "how am I doing"
-screen the 14-day meters don't give: `buildProgressReport` (pure) folds
-`Review` rows + `StudyItem` FSRS state + the shadowing analysis summaries
-into a vocabulary ladder (tracked / proficient / mature / first-recalled
-recently), an FSRS recall-success rate (rating ≠ Again over scheduled
-reviews, 30d + all-time), grammar tracked/recognized, the shadowing
-timing/pitch trend, and an 8-week reviews-per-week + cumulative-words-learned
-trend on the same `.progress-bar` meter. Read-only, recomputed on load,
-nothing stored. The page leads with sentence-first panels: "Sentence lessons"
-(14-day supply/outcome/quality report) and "Episodes" (`buildEpisodeProgress`:
-per chapter, sentences reached at each lesson-event stage — walked, gist
-checked, re-checked on another day, said with help, said without cues); the
-word/FSRS panels are supporting evidence. Two further panels (2026-09-08) answer "what next" rather
-than "how am I doing": **Blind spots** (`src/lib/blindSpots.ts` /
-`getBlindSpots`) — vocabulary (tokenizer + Satori suggestions +
-`targetVocabulary`) and grammar (the `worth_learning_now` bucket, ranked by
-encounter count, top 10) that recur across books the learner has actually
-worked but were never confirmed / tracked, distinct from the new-card
-backlog; each vocab row deep-links to that sentence's
-`VocabularyReviewPage`, each grammar row to that pattern's
-`/grammar/:patternId` detail page. **What to work on**
-(`src/lib/errorMix.ts` / `getErrorMix`) — `Review.errorClassification`
-(written by `classifyReviewError`, otherwise only visible as raw JSON on
-`StudyItemDebugPage`) aggregated into a ranked breakdown with a
-count / share / recent-vs-earlier trend / next-action-route per category, a
-30d/90d/all window toggle, a hedged "N more self-rated misses, no
-breakdown" footnote, and a Pronunciation block folding in the shadowing
-side (`getPronunciationProfile` top focus area + `buildShadowingWeakWords`
-named weak words). Five more panels (2026-09-16, from a "how do we ground
-feature decisions in data" discussion): **Self-rating check**
-(`selfRatingCalibration.ts` / `getSelfRatingCalibration`) — self-rated
-activity types (`reading_retrieval`/`cloze`/`reading_in_context`/
-`listening`/`word_listening`, no objective correctness check) vs.
-objectively-graded ones (`reading_production`/`sentence_transformation`/
-`grammar_completion`/`pitch_accent`/`contrastive`), global pass-rate
-comparison plus a per-self-rated-type breakdown — flags whether self-rating
-runs generous or harsh relative to measured performance. **Skill coverage**
-(`skillCoverage.ts` / `getSkillCoverage`) — of recognition-proficient words
-(`reading_retrieval`/`cloze`, deliberately excluding `reading_production`,
-a separate rung), what share have also reached production/pitch/
-word-listening proficiency; the concrete version of "listening trails
-reading by ~N words" instead of a hunch. **FSRS confidence**
-(`fsrsConfidence.ts` / `getFsrsConfidenceSnapshot`) — every active study
-item's *current* predicted retrievability (`scheduling.ts#predictRetrievability`,
-wrapping ts-fsrs's own `get_retrievability` rather than reimplementing the
-forgetting-curve formula), bucketed; a live snapshot, not a
-predicted-vs-actual validation. `recordReview` (`repository.ts`) separately
-logs the same prediction onto each new `Review.predictedRetrievability` at
-grading time (2026-09-17, undefined for `new`-state/no-`lastReview` items),
-so that validation is now a matter of accumulating logged reviews, not
-missing plumbing — no UI reads the field yet. **Step
-usefulness** (`stepUsefulness.ts` / `getStepUsefulness`) — flattens every
-`PlannerSession.steps` in a 56-day window, grouped by `targetKind`,
-sorted by skip rate — the longitudinal companion to `sessionRecap.ts`'s
-same-day recap. **What's stuck** (`repository.ts#getStuckSentenceSnapshot`,
-`src/lib/stuckSentences.ts`, reworked 2026-11-16) — of the met sentences
-(`getIntroducedSentenceIds`), how many one named requirement keeps out of a
-planned step: only in shelved (archived/suspended) books; no native audio; no
-word analysis to split into phrases; a phrase count neither Ear tiles nor
-Dictation accepts; or outside the shadowing pool (the
-`SHADOW_POOL_BOOK_LIMIT` most recently opened books). Shelved and no-audio
-sentences are counted only there. Each row links up to three example
-sentences to their deep dive.
-**New-card backlog** (`velocity.ts` / `buildVelocityReport`) — combines
-`countNewVocabularyCardBacklog()` with the words-learned-per-week trend
-`buildProgressReport` already computes into a "confirmed but not yet in
-the SRS" count, recent words/week pace, and a weeks-to-clear estimate
-(averaged over complete weeks only; "no estimate yet" rather than a
-divide-by-zero when the recent rate is 0). **Leech list**
-(`leechList.ts` / `repository.ts#getLeechList`) — every study item with a
-real FSRS `lapses > 0`, ranked by lapses + the session planner's own
-`weakness` term, each row showing its most common recent
-`errorClassification` reason and next action (reuses `errorMix.ts`'s
-label/route table, `metaFor`/`classificationKey`, rather than a second
-copy). Deliberately gated on a genuine lapse, not just recent misses, and
-never a standalone drill — each row links to the existing `/study-items/:id`
-debug view and the same next-action route `errorMix` points at.
-**Sentence mastery** (`masteryArc.ts` / `repository.ts#getSentenceMasteryArcs`/
-`getSentenceMasteryOverview`) — an 8-rung ladder per confirmed sentence
-(vocab confirmed → reading-proficient → listening-proficient →
-conjugations in context → grammar recognized → `reading_in_context`
-mature → shadowed → pitch known), each rung `true`/`false`/`null`
-("nothing to gate on for this sentence," never blocking). Reuses the same
-proficiency primitives every other gate in the app already uses — no new
-concept. Panel ranks in-progress sentences fewest-rungs-left-first, each
-row linking to `SentenceDeepDivePage` (`/sentences/:sentenceId/deep-dive`)
-instead of straight into the book. That page shows the full rung ladder and,
-for the reviewable rungs, a "Start deep-dive review" button that opens
-`ReviewPage` pinned to just this sentence (`?sentenceId=`) — real, graded
-FSRS reviews, pulled out of the normal due-date schedule on purpose
-(`getDueStudyItems`'s `ignoreDue` option, `new`/`learning`-state items only;
-an already-`review`/`relearning` item, including a not-yet-`contextMature`
-one, stays on its real schedule since cramming it early wouldn't grow
-`scheduledDays` the way maturity needs). `vocabConfirmed`/`shadowed` aren't
-FSRS cards, so those two rungs link to their existing confirm-vocab/shadow
-pages instead.
+screen, read-only and recomputed on load (nothing stored). Since 2026-12-14 it
+follows the sentence-led flow. Panels: "Sentence lessons" (14-day
+supply/outcome/quality), "Episodes" (`buildEpisodeProgress`: per chapter,
+sentences reached at each lesson-event stage), **Write check**
+(`src/lib/writeCheckReport.ts` / `getWriteCheckReport`: whole-sentence
+`production_attempt` events in 30 days by the learner's own Easy / Struggled /
+Needed help rating, attempts with no hint or reference opened, attempts per
+start rung, sentences whose latest attempt was Easy, piece drills, variation
+follow-ups, "disagree with the judge" presses, and planned Write check steps
+completed / skipped / pending; the judge verdict is never counted as a
+result), the i+1 status, retention and reviews-per-week for the cards that
+remain (`reading_in_context`, sentence audio), Shadowing, FSRS confidence
+(`fsrsConfidence.ts`), **Step usefulness** (`stepUsefulness.ts`; the planner's
+flags split `sentence_learning` into Sentence lesson / Fresh try / Read /
+Write / Word / Grammar check / reader tools via `stepUsefulnessKind`, phrase
+shadows apart from whole-sentence shadows), Grammar strength, "After a
+follow-up offer", Review trouble tags, and **What's stuck**
+(`getStuckSentenceSnapshot`, `src/lib/stuckSentences.ts`: of the met
+sentences, how many one named requirement keeps out of a planned step; shelved
+books, no native audio, no word analysis, a phrase count Ear tiles/Dictation
+reject, or outside the `SHADOW_POOL_BOOK_LIMIT` shadowing pool).
+The card-era panels (Vocabulary and Grammar ladders, Words learned, New-card
+backlog, Skill coverage, Sentence mastery rungs, Self-rating check, Leech list,
+What to work on, Blind spots) were removed from the page on 2026-12-14. Their
+builders (`blindSpots.ts`, `errorMix.ts`, `selfRatingCalibration.ts`,
+`skillCoverage.ts`, `velocity.ts`, `leechList.ts`, `masteryArc.ts`) and
+repository fetchers still exist; `SentenceDeepDivePage` still uses the mastery
+arcs.
 Planner-step integration ("finish sentence X" as a session step)
 deliberately not built yet — view only.
 **`SessionRunnerPage`** sequences today's steps, deep-linking into

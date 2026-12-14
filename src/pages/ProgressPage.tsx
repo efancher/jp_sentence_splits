@@ -3,33 +3,25 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import {
-  countNewVocabularyCardBacklog,
-  getBlindSpots,
-  getErrorMix,
   getFsrsConfidenceSnapshot,
   getStuckSentenceSnapshot,
-  getLeechList,
   getProgressReport,
-  getSelfRatingCalibration,
   getOpenContentReports,
   getEpisodeProgress,
   getSentenceLessonReport,
   resolveContentReport,
-  getSentenceMasteryOverview,
-  getSkillCoverage,
   getFollowUpEffect,
   getStepUsefulness,
   getGrammarStrengthReport,
+  getWriteCheckReport,
   getReviewTroubleReport,
   getIPlusOneStatus,
   type IPlusOneStatusReport,
 } from '../db/repository';
 import { EPISODE_STAGE_LABELS, EPISODE_STAGE_ORDER } from '../lib/episodeProgress';
-import type { ErrorCategory } from '../lib/errorMix';
 import type { TrendDirection } from '../lib/pronunciationProfile';
 import type { WeekBucket } from '../lib/progressReport';
 import { LEVEL_NAMES, summariseGloss } from '../lib/glossSkill';
-import { buildVelocityReport } from '../lib/velocity';
 import { listGlossDecisions } from '../db/repository';
 import { SHADOW_POOL_BOOK_LIMIT } from '../lib/sessionPlannerConfig';
 import type { StuckReason } from '../lib/stuckSentences';
@@ -98,14 +90,13 @@ function IPlusOnePanel() {
 }
 
 /**
- * "How am I doing" progress screen (docs/ROADMAP.md — "Retention /
- * progress-over-time view", plus the 2026-09 "Blind spots" and "What to
- * work on" panels). Read-only; every number is recomputed from evidence
- * already logged (`Review` rows, `StudyItem` FSRS state, shadowing analysis
- * summaries, tokenizer suggestions) by the repository, so there's nothing
- * to seed. Deliberately minimal — interpretable counts, an FSRS pass-rate,
- * an 8-week activity trend, and two actionable "what next" panels; the
- * `.progress-bar` meter is reused rather than a charting dependency.
+ * "How am I doing" progress screen. Read-only; every number is recomputed from
+ * evidence already logged (sentence-learning events, planner sessions, `Review`
+ * rows for the cards that remain, shadowing summaries) by the repository, so
+ * there's nothing to seed. Panels follow the sentence-led flow (lessons, Write
+ * check, episodes, step usefulness); the retired word/grammar drill panels were
+ * removed 2026-12 (their rows and reviews are still kept). The `.progress-bar`
+ * meter is reused rather than a charting dependency.
  */
 
 function formatPercent(value: number | null): string {
@@ -122,19 +113,6 @@ function trendLabel(trend: TrendDirection): string {
       return 'holding steady';
     case 'insufficient_data':
       return 'not enough data yet';
-  }
-}
-
-function trendMark(trend: TrendDirection): string {
-  switch (trend) {
-    case 'improving':
-      return ' ↓ easing';
-    case 'worsening':
-      return ' ↑ growing';
-    case 'steady':
-      return ' · steady';
-    case 'insufficient_data':
-      return '';
   }
 }
 
@@ -203,73 +181,50 @@ function WeekBars({
   );
 }
 
-function ErrorCategoryRow({ category }: { category: ErrorCategory }) {
-  const share = Math.round(category.shareOfClassified * 100);
-  return (
-    <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-      <span>
-        {category.label}
-        <span className="muted" style={{ fontSize: '0.8rem' }}>
-          {' '}
-          · {category.count} {category.count === 1 ? 'miss' : 'misses'} ({share}%)
-          {trendMark(category.trend)}
-        </span>
-      </span>
-      {category.route ? (
-        <Link to={category.route} className="muted" style={{ fontSize: '0.85rem' }}>
-          {category.nextAction} →
-        </Link>
-      ) : (
-        <span className="muted" style={{ fontSize: '0.85rem' }}>
-          {category.nextAction}
-        </span>
-      )}
-    </div>
-  );
-}
-
-const ERROR_WINDOWS = [
-  { days: 30, label: '30 days' },
-  { days: 90, label: '90 days' },
-  { days: 0, label: 'All time' },
-];
+/** Start rungs of the Write check card (see `productionScaffold.ts`). */
+const WRITE_RUNG_LABELS: Record<number, string> = {
+  0: 'blank',
+  1: 'words shown',
+  2: 'words and grammar shown',
+  3: 'several gaps',
+  4: 'one gap',
+  5: 'built piece by piece',
+};
 
 const TARGET_KIND_LABELS: Record<string, string> = {
   continue_book: 'Analyze',
   sentence_learning: 'Sentence lesson',
-  grammar_detail: 'Grammar detail',
+  fresh_try: 'Fresh try',
+  read_check: 'Read check',
+  write_check: 'Write check',
+  word_check: 'Word check',
+  grammar_check: 'Grammar check',
+  reader_tool_tiles: 'Ear tiles',
+  reader_tool_dictate: 'Dictation',
+  reader_tool_reading: 'Reading check',
+  grammar_detail: 'Grammar detail (retired)',
   grammar_noticing: 'Notice grammar',
   shadow: 'Shadow',
+  shadow_phrase: 'Shadow a phrase',
   review: 'Due review',
-  vocabulary_detail: 'Vocabulary detail',
-  vocabulary_review: 'Confirm vocabulary',
-  game: 'Game break',
+  vocabulary_detail: 'Vocabulary detail (retired)',
+  vocabulary_review: 'Confirm vocabulary (retired)',
+  game: 'Game break (retired)',
 };
 
 export function ProgressPage() {
-  const [errorWindow, setErrorWindow] = useState(30);
   const report = useLiveQuery(() => getProgressReport(), []);
   const glossSummary = useLiveQuery(async () => summariseGloss(await listGlossDecisions()), []);
-  const blindSpots = useLiveQuery(() => getBlindSpots(), []);
-  const errorMix = useLiveQuery(() => getErrorMix({ windowDays: errorWindow }), [errorWindow]);
-  const calibration = useLiveQuery(() => getSelfRatingCalibration(), []);
-  const skillCoverage = useLiveQuery(() => getSkillCoverage(), []);
   const fsrsConfidence = useLiveQuery(() => getFsrsConfidenceSnapshot(), []);
   const stepUsefulness = useLiveQuery(() => getStepUsefulness(), []);
   const grammarStrength = useLiveQuery(() => getGrammarStrengthReport(), []);
+  const writeCheck = useLiveQuery(() => getWriteCheckReport(), []);
   const followUpEffect = useLiveQuery(() => getFollowUpEffect(), []);
   const troubleReport = useLiveQuery(() => getReviewTroubleReport(), []);
   const stuck = useLiveQuery(() => getStuckSentenceSnapshot(), []);
   const lessonReport = useLiveQuery(() => getSentenceLessonReport(), []);
   const episodeProgress = useLiveQuery(() => getEpisodeProgress(), []);
-  const openReports =useLiveQuery(() => getOpenContentReports(), []);
-  const newCardBacklog = useLiveQuery(() => countNewVocabularyCardBacklog(), []);
-  const leechList = useLiveQuery(() => getLeechList(), []);
-  const masteryOverview = useLiveQuery(() => getSentenceMasteryOverview(), []);
-  const velocity =
-    report && newCardBacklog !== undefined
-      ? buildVelocityReport(newCardBacklog, report.weeks)
-      : undefined;
+  const openReports = useLiveQuery(() => getOpenContentReports(), []);
 
   return (
     <div className="stack">
@@ -407,156 +362,6 @@ export function ProgressPage() {
         </section>
       ) : null}
 
-      {report?.hasData || errorMix?.hasData ? (
-      <section className="panel stack">
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <h3 style={{ margin: 0 }}>What to work on</h3>
-          <div className="row" style={{ gap: '0.25rem' }}>
-            {ERROR_WINDOWS.map((window) => (
-              <button
-                key={window.days}
-                type="button"
-                className={errorWindow === window.days ? 'primary' : undefined}
-                aria-pressed={errorWindow === window.days}
-                style={{ fontSize: '0.8rem', padding: '0.15rem 0.5rem' }}
-                onClick={() => setErrorWindow(window.days)}
-              >
-                {window.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {errorMix === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : !errorMix.hasData ? (
-          <p className="muted">
-            No graded mistakes to break down yet — this fills in as you miss cards that check a
-            typed answer (readings, conjugations, contrastive pairs, pitch).
-          </p>
-        ) : (
-          <>
-            {errorMix.categories.length > 0 ? (
-              errorMix.categories.map((category) => (
-                <ErrorCategoryRow key={category.key} category={category} />
-              ))
-            ) : (
-              <p className="muted" style={{ margin: 0 }}>
-                No auto-classified mistakes in this window.
-              </p>
-            )}
-            {errorMix.unclassifiedAgainCount > 0 ? (
-              <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-                {errorMix.unclassifiedAgainCount} more misses on self-rated cards
-                (comprehension, listening) — no breakdown available for those.
-              </p>
-            ) : null}
-            {errorMix.pronunciation ? (
-              <div className="stack" style={{ gap: '0.25rem', marginTop: '0.35rem' }}>
-                <div
-                  className="row"
-                  style={{ justifyContent: 'space-between', alignItems: 'baseline' }}
-                >
-                  <span>
-                    Pronunciation
-                    <span className="muted" style={{ fontSize: '0.8rem' }}>
-                      {' '}
-                      · from shadowing
-                      {errorMix.pronunciation.topFocusLabel
-                        ? `: ${errorMix.pronunciation.topFocusLabel.toLowerCase()}`
-                        : ''}
-                      {errorMix.pronunciation.topFocusTrend
-                        ? trendMark(errorMix.pronunciation.topFocusTrend)
-                        : ''}
-                    </span>
-                  </span>
-                  <Link to="/pronunciation" className="muted" style={{ fontSize: '0.85rem' }}>
-                    Profile →
-                  </Link>
-                </div>
-                {errorMix.pronunciation.weakWords.length > 0 ? (
-                  <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-                    Words to drill:{' '}
-                    {errorMix.pronunciation.weakWords
-                      .map((word) => `${word.surfaceForm} (${word.attemptCount}×)`)
-                      .join(', ')}{' '}
-                    · <Link to="/pitch-accent">pitch-accent drill →</Link>
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-          </>
-        )}
-      </section>
-      ) : null}
-
-      {(blindSpots && (blindSpots.vocab.length > 0 || blindSpots.grammar.length > 0)) ||
-      report?.hasData ? (
-      <section className="panel stack">
-        <h3 style={{ margin: 0 }}>Blind spots</h3>
-        {blindSpots === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : blindSpots.vocab.length === 0 && blindSpots.grammar.length === 0 ? (
-          <p className="muted">
-            Nothing unaccounted for — every recurring word and pattern in the books you've worked
-            is confirmed.
-          </p>
-        ) : (
-          <>
-            <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-              Recurring in books you've read, never confirmed or tracked.
-            </p>
-            {blindSpots.vocab.map((word) => (
-              <div
-                key={`${word.expression} ${word.reading}`}
-                className="row"
-                style={{ justifyContent: 'space-between', alignItems: 'baseline' }}
-              >
-                <span>
-                  {word.expression}
-                  {word.reading && word.reading !== word.expression ? `【${word.reading}】` : ''}
-                  <span className="muted" style={{ fontSize: '0.8rem' }}>
-                    {' '}
-                    · {word.sentenceCount} sentences
-                    {word.bookCount > 1 ? ` · ${word.bookCount} books` : ''}
-                    {word.english ? ` · ${word.english}` : ''}
-                  </span>
-                </span>
-                <Link
-                  to={`/books/${word.exampleBookId}/vocabulary/${word.exampleSentenceId}`}
-                  className="muted"
-                  style={{ fontSize: '0.85rem' }}
-                >
-                  Confirm →
-                </Link>
-              </div>
-            ))}
-            {blindSpots.grammar.map((pattern) => (
-              <div
-                key={pattern.patternId}
-                className="row"
-                style={{ justifyContent: 'space-between', alignItems: 'baseline' }}
-              >
-                <span>
-                  {pattern.name}
-                  <span className="muted" style={{ fontSize: '0.8rem' }}>
-                    {' '}
-                    · encountered {pattern.encounterCount}×
-                  </span>
-                </span>
-                <Link
-                  to={`/grammar/${pattern.patternId}`}
-                  className="muted"
-                  style={{ fontSize: '0.85rem' }}
-                >
-                  View →
-                </Link>
-              </div>
-            ))}
-          </>
-        )}
-      </section>
-      ) : null}
-
       {report && report.hasData ? (
         <>
           {glossSummary && glossSummary.decisions > 0 ? (
@@ -578,27 +383,7 @@ export function ProgressPage() {
           ) : null}
 
           <section className="panel stack">
-            <h3 style={{ margin: 0 }}>Vocabulary</h3>
-            <StatRow label="Tracked words" value={String(report.vocabulary.tracked)} />
-            <StatRow
-              label="Proficient"
-              value={String(report.vocabulary.proficient)}
-              hint="recalled at least once, now on a real schedule"
-            />
-            <StatRow
-              label="Mature"
-              value={String(report.vocabulary.mature)}
-              hint="long interval on every activity"
-            />
-            <StatRow
-              label="First recalled recently"
-              value={String(report.vocabulary.learnedInWindow)}
-              hint={`last ${report.retention.windowDays} days`}
-            />
-          </section>
-
-          <section className="panel stack">
-            <h3 style={{ margin: 0 }}>Retention</h3>
+            <h3 style={{ margin: 0 }}>Retention (card reviews)</h3>
             <StatRow
               label={`Recall success (last ${report.retention.windowDays} days)`}
               value={formatPercent(report.retention.windowRate)}
@@ -612,16 +397,6 @@ export function ProgressPage() {
               Share of scheduled reviews you passed (any rating other than "Again"). Natural
               encounters aren't counted.
             </p>
-          </section>
-
-          <section className="panel stack">
-            <h3 style={{ margin: 0 }}>Grammar</h3>
-            <StatRow label="Tracked patterns" value={String(report.grammar.tracked)} />
-            <StatRow
-              label="Recognized"
-              value={String(report.grammar.recognized)}
-              hint="comprehension card proficient"
-            />
           </section>
 
           <section className="panel stack">
@@ -642,130 +417,67 @@ export function ProgressPage() {
           </section>
 
           <section className="panel stack">
-            <h3 style={{ margin: 0 }}>Reviews per week</h3>
+            <h3 style={{ margin: 0 }}>Card reviews per week</h3>
             <WeekBars weeks={report.weeks} value={(week) => week.reviews} />
           </section>
 
-          <section className="panel stack">
-            <h3 style={{ margin: 0 }}>Words learned (cumulative)</h3>
-            <WeekBars
-              weeks={report.weeks}
-              value={(week) => week.cumulativeWordsLearned}
-            />
-            <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-              Running total of words you've recalled for the first time, by week.
-            </p>
-          </section>
-
-          <section className="panel stack">
-            <h3 style={{ margin: 0 }}>New-card backlog</h3>
-            {velocity === undefined ? (
-              <p className="muted">Loading…</p>
-            ) : velocity.backlogSize === 0 ? (
-              <p className="muted">No backlog — every confirmed word is already in the SRS.</p>
-            ) : (
-              <>
-                <StatRow label="Confirmed, not yet in the SRS" value={String(velocity.backlogSize)} />
-                <StatRow
-                  label="Recent pace"
-                  value={
-                    velocity.weeklyWordsLearnedRate === null
-                      ? '—'
-                      : `${velocity.weeklyWordsLearnedRate.toFixed(1)} words/week`
-                  }
-                />
-                <StatRow
-                  label="At this rate"
-                  value={
-                    velocity.weeksToClearBacklog === null
-                      ? 'no estimate yet'
-                      : `~${velocity.weeksToClearBacklog} week${velocity.weeksToClearBacklog === 1 ? '' : 's'} to clear`
-                  }
-                />
-                <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-                  Based on the last {Math.max(0, report.weeks.length - 1)} complete week
-                  {report.weeks.length - 1 === 1 ? '' : 's'} of newly-recalled words. Raise "New
-                  cards per review session" in Settings to go faster.
-                </p>
-              </>
-            )}
-          </section>
         </>
       ) : null}
 
-      <section className="panel stack">
-        <h3 style={{ margin: 0 }}>Self-rating check</h3>
-        {calibration === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : !calibration.hasData ? (
-          <p className="muted">
-            Not enough reviews yet on both self-rated cards (reading in context, listening, word
-            listening, reading retrieval, cloze) and graded ones (reading production, conjugation,
-            grammar, pitch accent, contrastive pairs) to compare.
-          </p>
-        ) : (
-          <>
-            <StatRow
-              label="Self-rated pass rate"
-              value={formatPercent(calibration.selfRated.passRate)}
-              hint={`${calibration.selfRated.reviewCount} reviews`}
-            />
-            <StatRow
-              label="Graded pass rate"
-              value={formatPercent(calibration.graded.passRate)}
-              hint={`${calibration.graded.reviewCount} reviews`}
-            />
-            <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-              {calibration.gap === null
-                ? 'Not enough data on both sides to compare.'
-                : calibration.gap > 0.05
-                  ? `Self-rated cards pass ${Math.round(calibration.gap * 100)} points more often than graded ones — worth rating a bit more strictly.`
-                  : calibration.gap < -0.05
-                    ? `Self-rated cards pass ${Math.round(Math.abs(calibration.gap) * 100)} points less often than graded ones — you may be rating yourself harder than your actual recall.`
-                    : 'Self-rated and graded cards pass at about the same rate — self-rating looks honest.'}
-            </p>
-            {calibration.selfRatedByActivityType
-              .filter((row) => row.reviewCount > 0)
-              .map((row) => (
+      {writeCheck?.hasData ? (
+        <section className="panel stack" aria-label="Write check">
+          <h3 style={{ margin: 0 }}>Write check (last {writeCheck.windowDays} days)</h3>
+          <StatRow
+            label="Sentences written"
+            value={String(writeCheck.attempts.total)}
+            hint={`${writeCheck.sentencesAttemptedAllTime} sentences tried in all, ${writeCheck.sentencesLatestEasy} last rated Easy. Your own rating, not the judge's.`}
+          />
+          {writeCheck.attempts.total > 0 ? (
+            <>
+              <StatRow
+                label="Easy / Struggled / Needed help"
+                value={`${writeCheck.attempts.easy} / ${writeCheck.attempts.struggled} / ${writeCheck.attempts.neededHelp}`}
+              />
+              <StatRow
+                label="Written with no hint or answer opened"
+                value={`${writeCheck.unaidedAttempts} of ${writeCheck.attempts.total}`}
+              />
+              {writeCheck.byStartRung.map((row) => (
                 <StatRow
-                  key={row.activityType}
-                  label={row.activityType}
-                  value={formatPercent(row.passRate)}
-                  hint={`${row.reviewCount} reviews`}
+                  key={row.rung}
+                  label={`Started at ${WRITE_RUNG_LABELS[row.rung] ?? `rung ${row.rung}`}`}
+                  value={`${row.easy} of ${row.attempts} easy`}
                 />
               ))}
-          </>
-        )}
-      </section>
+            </>
+          ) : null}
+          {writeCheck.pieceDrills.sessions > 0 ? (
+            <StatRow
+              label="Piece drills"
+              value={`${writeCheck.pieceDrills.piecesKnown} got it, ${writeCheck.pieceDrills.piecesNotYet} not yet`}
+              hint={`${writeCheck.pieceDrills.sessions} drill session${writeCheck.pieceDrills.sessions === 1 ? '' : 's'}`}
+            />
+          ) : null}
+          {writeCheck.variations > 0 ? (
+            <StatRow label="Variation prompts tried" value={String(writeCheck.variations)} hint="same pattern, one thing changed; never moves your starting rung or timing" />
+          ) : null}
+          {writeCheck.judgeDisagreed > 0 ? (
+            <StatRow label="Disagreed with the judge" value={`${writeCheck.judgeDisagreed} of ${writeCheck.attempts.total}`} hint="worth checking those sentences' prompts" />
+          ) : null}
+          <StatRow
+            label="Planned Write checks"
+            value={`${writeCheck.planned.completed} done, ${writeCheck.planned.skipped} skipped`}
+            hint={writeCheck.planned.pending > 0 ? `${writeCheck.planned.pending} still waiting` : undefined}
+          />
+          <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
+            Whole-sentence attempts only; piece drills and variations are counted apart and nothing
+            here grades a card. A sentence starts at a lower rung (less help) after two Easy attempts.
+          </p>
+        </section>
+      ) : null}
 
       <section className="panel stack">
-        <h3 style={{ margin: 0 }}>Skill coverage</h3>
-        {skillCoverage === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : !skillCoverage.hasData ? (
-          <p className="muted">No recognized vocabulary yet.</p>
-        ) : (
-          <>
-            <StatRow label="Words recognized" value={String(skillCoverage.recognized)} />
-            {skillCoverage.rungs.map((rung) => (
-              <StatRow
-                key={rung.label}
-                label={rung.label}
-                value={formatPercent(rung.share)}
-                hint={`${rung.count} of ${skillCoverage.recognized}`}
-              />
-            ))}
-            <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-              Of the words you can recognize, how many have also reached the other skills
-              (producing the reading, pitch, being heard in a sentence) — the biggest gap is
-              where a bucket is trailing.
-            </p>
-          </>
-        )}
-      </section>
-
-      <section className="panel stack">
-        <h3 style={{ margin: 0 }}>FSRS confidence</h3>
+        <h3 style={{ margin: 0 }}>Card reviews (FSRS confidence)</h3>
         {fsrsConfidence === undefined ? (
           <p className="muted">Loading…</p>
         ) : !fsrsConfidence.hasData ? (
@@ -957,95 +669,6 @@ export function ProgressPage() {
         )}
       </section>
 
-      <section className="panel stack">
-        <h3 style={{ margin: 0 }}>Sentence mastery (card-based rungs)</h3>
-        {masteryOverview === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : masteryOverview.confirmedCount === 0 ? (
-          <p className="muted">No confirmed sentences yet.</p>
-        ) : masteryOverview.rows.length === 0 ? (
-          <p className="muted">
-            Every confirmed sentence with any progress has cleared every rung that applies to it —{' '}
-            {masteryOverview.completeCount} of {masteryOverview.confirmedCount} complete.
-          </p>
-        ) : (
-          <>
-            <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-              {masteryOverview.completeCount} of {masteryOverview.confirmedCount} confirmed sentences
-              have cleared every rung that applies to them (vocab confirmed → reading → listening →
-              conjugations → grammar → reading in context → shadowed → pitch). Closest to finished
-              first.
-            </p>
-            {masteryOverview.rows.map((row) => (
-              <div
-                key={row.arc.sentenceId}
-                className="row"
-                style={{ justifyContent: 'space-between', alignItems: 'baseline' }}
-              >
-                <span>
-                  <Link to={`/sentences/${row.arc.sentenceId}/deep-dive`} className="jp">
-                    {row.japanese || row.arc.sentenceId}
-                  </Link>
-                  <span className="muted" style={{ fontSize: '0.8rem' }}>
-                    {' '}
-                    · {row.arc.clearedCount}/{row.arc.applicableCount} rungs
-                  </span>
-                </span>
-                {row.arc.nextRung ? (
-                  <span className="muted" style={{ fontSize: '0.85rem' }}>
-                    {row.arc.nextRung.label} →
-                  </span>
-                ) : null}
-              </div>
-            ))}
-          </>
-        )}
-      </section>
-
-      <section className="panel stack">
-        <h3 style={{ margin: 0 }}>Leech list</h3>
-        {leechList === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : !leechList.hasData ? (
-          <p className="muted">
-            No real leeches yet — nothing has failed after being on a genuine review schedule.
-          </p>
-        ) : (
-          <>
-            {leechList.rows.map((row) => (
-              <div
-                key={row.studyItemId}
-                className="row"
-                style={{ justifyContent: 'space-between', alignItems: 'baseline' }}
-              >
-                <span>
-                  <Link to={`/study-items/${row.studyItemId}`} className="jp">
-                    {row.subjectLabel}
-                  </Link>
-                  <span className="muted" style={{ fontSize: '0.8rem' }}>
-                    {' '}
-                    · {row.activityType} · {row.lapses} lapse{row.lapses === 1 ? '' : 's'} ·{' '}
-                    {row.reasonLabel}
-                  </span>
-                </span>
-                {row.route ? (
-                  <Link to={row.route} className="muted" style={{ fontSize: '0.85rem' }}>
-                    {row.nextAction} →
-                  </Link>
-                ) : (
-                  <span className="muted" style={{ fontSize: '0.85rem' }}>
-                    {row.nextAction}
-                  </span>
-                )}
-              </div>
-            ))}
-            <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-              Ranked by real FSRS lapses plus recent miss rate — never a separate drill, just
-              where to focus next.
-            </p>
-          </>
-        )}
-      </section>
     </div>
   );
 }

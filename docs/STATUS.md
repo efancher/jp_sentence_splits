@@ -526,6 +526,16 @@ and possible extensions. This snapshot does not certify a live deployment.
   (verify with `npm run check:migrations-applied` after deploying). Backup
   restore still writes the row directly and does not enqueue — restored
   settings reach the cloud on the next study-value change.
+- **/progress follows the sentence-led flow (2026-12-14).** Added a Write check
+  panel (`writeCheckReport.ts`: learner ratings, unaided attempts, start rungs,
+  piece drills, variations, judge disagreements, planned steps; derived, no
+  grading). Step usefulness now splits Fresh try / Read / Write / Word / Grammar
+  check and reader tools out of "Sentence lesson" (`stepUsefulnessKind`). Removed
+  the card-era panels (Vocabulary, Grammar, Words learned, New-card backlog,
+  Skill coverage, Sentence mastery, Self-rating check, Leech list, What to work
+  on, Blind spots); their lib/repo builders remain unused except the mastery arcs
+  on the sentence deep-dive page. Retention and Reviews per week are labelled as
+  card reviews. Checked with unit/jsdom tests only; not browser-verified.
 
 ## Test and maintenance review
 

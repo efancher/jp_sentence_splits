@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildStepUsefulness, type StepUsefulnessInput } from '../src/lib/stepUsefulness';
+import { buildStepUsefulness, stepUsefulnessKind, type StepUsefulnessInput } from '../src/lib/stepUsefulness';
 
 describe('buildStepUsefulness', () => {
   it('reports no data for an empty input', () => {
@@ -46,5 +46,23 @@ describe('buildStepUsefulness', () => {
     ];
     const result = buildStepUsefulness(steps, 30);
     expect(result.rows.map((r) => r.targetKind)).toEqual(['high_skip', 'low_skip']);
+  });
+});
+
+describe('stepUsefulnessKind', () => {
+  const sl = (o: Record<string, unknown>) => ({ targetKind: 'sentence_learning', ...o });
+  it('splits flagged sentence_learning steps from first lessons', () => {
+    expect(stepUsefulnessKind(sl({}))).toBe('sentence_learning');
+    expect(stepUsefulnessKind(sl({ writeCheck: true }))).toBe('write_check');
+    expect(stepUsefulnessKind(sl({ readCheck: true }))).toBe('read_check');
+    expect(stepUsefulnessKind(sl({ wordCheck: true }))).toBe('word_check');
+    expect(stepUsefulnessKind(sl({ grammarCheck: true }))).toBe('grammar_check');
+    expect(stepUsefulnessKind(sl({ readerTool: 'tiles' }))).toBe('reader_tool_tiles');
+    expect(stepUsefulnessKind(sl({ revisit: true }))).toBe('fresh_try');
+  });
+  it('separates phrase shadows and leaves other kinds alone', () => {
+    expect(stepUsefulnessKind({ targetKind: 'shadow', phrase: true })).toBe('shadow_phrase');
+    expect(stepUsefulnessKind({ targetKind: 'shadow' })).toBe('shadow');
+    expect(stepUsefulnessKind({ targetKind: 'review' })).toBe('review');
   });
 });

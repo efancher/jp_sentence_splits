@@ -17,6 +17,7 @@ import {
   buildProgressReport,
   type ProgressReport,
 } from '../../lib/progressReport';
+import { buildWriteCheckReport, type WriteCheckReport } from '../../lib/writeCheckReport';
 import {
   buildBlindSpots,
   vocabularyKey,
@@ -58,6 +59,7 @@ import {
 } from '../../lib/skillCoverage';
 import {
   buildStepUsefulness,
+  stepUsefulnessKind,
   type StepUsefulnessReport,
 } from '../../lib/stepUsefulness';
 import {
@@ -412,9 +414,19 @@ export async function getStepUsefulness(
   const cutoff = localDateKey(new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000));
   const sessions = await getDb().plannerSessions.where('date').aboveOrEqual(cutoff).toArray();
   const steps = sessions.flatMap((session) =>
-    session.steps.map((step) => ({ targetKind: step.targetKind, status: step.status })),
+    session.steps.map((step) => ({ targetKind: stepUsefulnessKind(step), status: step.status })),
   );
   return buildStepUsefulness(steps, windowDays);
+}
+
+/** "Write check" progress from `production_attempt` events and planned `writeCheck` steps (see `writeCheckReport.ts`). */
+export async function getWriteCheckReport(): Promise<WriteCheckReport> {
+  const db = getDb();
+  const [events, sessions] = await Promise.all([
+    db.sentenceLearningEvents.filter((event) => event.action === 'production_attempt').toArray(),
+    db.plannerSessions.toArray(),
+  ]);
+  return buildWriteCheckReport(events, sessions);
 }
 
 /**
