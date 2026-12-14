@@ -223,26 +223,27 @@ export function ProgressPage() {
             label="Gist checks"
             value={`${lessonReport.outcomes.gistHad} of ${lessonReport.outcomes.gistChecks} had it`}
           />
-          <StatRow
-            label="Said in Japanese without cues"
-            value={String(lessonReport.outcomes.sentencesSaidIndependently)}
-            hint={`Attempts: written ${lessonReport.outcomes.writtenAttempts}, spoken ${lessonReport.outcomes.spokenAttempts}. Self-judged.`}
-          />
+          {lessonReport.outcomes.transferAttempts > 0 ? (
           <StatRow
             label="Own sentences with a new meaning"
             value={`${lessonReport.outcomes.transferNewMeaning} of ${lessonReport.outcomes.transferAttempts}`}
             hint="Using a pattern for a different meaning than the lesson sentence. Self-judged, and counted separately from saying the original meaning."
           />
+          ) : null}
+          {lessonReport.outcomes.heldBackChecks > 0 ? (
           <StatRow
             label="Recalled in a sentence you hadn't seen"
             value={`${lessonReport.outcomes.heldBackGotIt} of ${lessonReport.outcomes.heldBackChecks}`}
             hint="Masked recall of a target in a different real sentence from the episode. Self-judged; counted separately from practice on the lesson sentence."
           />
+          ) : null}
+          {lessonReport.outcomes.rechecks > 0 ? (
           <StatRow
             label="Own sentences re-checked a day or more later"
             value={`${lessonReport.outcomes.recheckNewMeaning} of ${lessonReport.outcomes.rechecks}`}
             hint="Written again from memory on a later day. Self-judged; counted separately from same-day attempts."
           />
+          ) : null}
           <StatRow
             label="Waiting for a fresh try"
             value={
@@ -295,9 +296,9 @@ export function ProgressPage() {
               {glossSummary.skills.map((skill) => (
                 <StatRow key={skill.skill} label={skill.skill} value={`${LEVEL_NAMES[skill.level]} (${skill.gradable} graded)`} hint={skill.reason} />
               ))}
-              <StatRow label="Parked sentences" value={String(glossSummary.parkedSentences)} hint="asked again on the next visit" />
-              <StatRow label="Word / form gaps" value={`${glossSummary.blockers.word} / ${glossSummary.blockers.form}`} hint="counted apart from structure" />
-              <StatRow label="Felt too easy / right / too hard" value={`${glossSummary.felt.too_easy} / ${glossSummary.felt.right} / ${glossSummary.felt.too_hard}`} />
+              {glossSummary.parkedSentences > 0 ? <StatRow label="Parked sentences" value={String(glossSummary.parkedSentences)} hint="asked again on the next visit" /> : null}
+              {glossSummary.blockers.word + glossSummary.blockers.form > 0 ? <StatRow label="Word / form gaps" value={`${glossSummary.blockers.word} / ${glossSummary.blockers.form}`} hint="counted apart from structure" /> : null}
+              {glossSummary.felt.too_easy + glossSummary.felt.right + glossSummary.felt.too_hard > 0 ? <StatRow label="Felt too easy / right / too hard" value={`${glossSummary.felt.too_easy} / ${glossSummary.felt.right} / ${glossSummary.felt.too_hard}`} /> : null}
               {glossSummary.hintRate ? (
                 <StatRow label="Hint use, earlier → recent" value={`${Math.round(glossSummary.hintRate.earlier * 100)}% → ${Math.round(glossSummary.hintRate.recent * 100)}%`} />
               ) : null}
