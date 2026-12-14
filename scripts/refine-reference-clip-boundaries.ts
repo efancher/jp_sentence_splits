@@ -25,8 +25,15 @@
  * source fails alone). Dry-run by default; --apply to write.
  *
  * Usage: npx tsx scripts/refine-reference-clip-boundaries.ts --book <id> [--apply]
- *          [--min-shift 150] [--include-flagged] [--limit N]
+ *          [--min-shift 150] [--include-flagged] [--limit N] [--min-clip-ms 12000]
+ *          [--sentence <id>]... [--preview-dir /tmp/refine-preview]
+ *
+ * --min-clip-ms keeps only clips whose current span is at least that long (oversized clips); --sentence (repeatable)
+ * keeps only those sentences; --preview-dir writes each dry-run cut as <sentenceId>.m4a so it can be transcribed or
+ * listened to before --apply.
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
+
 import { hashString } from '../src/lib/ids';
 import { uploadReferenceClip } from './lib/referenceAudioStorage';
 import { fetchAll, parseApplyFlag, requireAuthedUser } from './lib/scriptHelpers';
@@ -62,6 +69,10 @@ async function main() {
   const minShift = Number(arg(argv, '--min-shift') ?? 150);
   const includeFlagged = argv.includes('--include-flagged');
   const limit = Number(arg(argv, '--limit') ?? Infinity);
+  const minClipMs = Number(arg(argv, '--min-clip-ms') ?? 0);
+  const onlySentences = new Set(argv.flatMap((v, i) => (v === '--sentence' && argv[i + 1] ? [argv[i + 1]!] : [])));
+  const previewDir = arg(argv, '--preview-dir');
+  if (previewDir) mkdirSync(previewDir, { recursive: true });
   const stride = Math.max(1, Math.floor(Number(arg(argv, '--stride') ?? 1)) || 1);
 
   const supabase = await createScriptSupabaseClient();
@@ -82,7 +93,9 @@ async function main() {
         a.storage_path &&
         a.source_start_ms != null &&
         a.source_end_ms != null &&
-        Number(a.source_end_ms) > Number(a.source_start_ms),
+        Number(a.source_end_ms) > Number(a.source_start_ms) &&
+        Number(a.source_end_ms) - Number(a.source_start_ms) >= minClipMs &&
+        (onlySentences.size === 0 || onlySentences.has(String(a.sentence_id))),
     )
     .sort((a, b) => Number(a.source_start_ms) - Number(b.source_start_ms));
   // --stride N keeps every Nth clip (a spread sample across the whole book,
@@ -153,6 +166,7 @@ async function main() {
       counts.flagged += 1;
       continue;
     }
+    if (previewDir) writeFileSync(`${previewDir}/${a.sentence_id}.m4a`, Buffer.from(String(clip.audioBase64), 'base64'));
     if (!apply) {
       console.log(`${label}  would replace (${desc})`);
       counts.wouldReplace += 1;
