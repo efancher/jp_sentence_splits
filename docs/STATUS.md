@@ -32,6 +32,12 @@ and possible extensions. This snapshot does not certify a live deployment.
   (same pattern, one dimension changed; prep version 2, tagged
   `production.variation`, ignored by placement and timing). Playwright spec
   covers the variation flow (Chromium and WebKit).
+  2026-12-14: the piece drill practises each weak piece in a different sentence when one exists
+  (`withPracticePieces`, `src/lib/piecePractice.ts`; candidates from other sentences' stored prep via
+  `getPiecePracticeCandidates`): the shortest piece of another sentence holding the same key word, one sentence
+  per piece, cued by its own meaning. Marks stay keyed by the original piece (so the known streak and the
+  whole-sentence gate are unchanged) and carry `viaSentenceId`; a piece with no match drills as before. Jsdom/unit
+  tests only; not browser-tested.
   2026-12-12: production prep version 3. The prompt now asks for a hint on every
   content word, basic ones included (a 2026-12-12 audit of 1,000 stored preps found
   38% of sentences had unhinted kanji words, mostly 私/日本/人, which left piece cues

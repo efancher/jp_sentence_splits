@@ -19,7 +19,8 @@ import { runProductionJudge, type JudgeAsk } from '../lib/productionJudgeRun';
 import type { CombinedJudgement, JudgeVerdict } from '../lib/productionJudge';
 import { RUNG_LABELS, rungLadder, type Rung } from '../lib/productionPlacement';
 import type { ProductionPrep, ProductionVariation } from '../lib/productionPrep';
-import { availableRungs, clampRung, planGaps, planPieces, type Piece } from '../lib/productionScaffold';
+import type { DrillPiece } from '../lib/piecePractice';
+import { availableRungs, clampRung, planGaps, planPieces } from '../lib/productionScaffold';
 
 import { GapFill, PieceBuild, PieceDrill } from './ProductionScaffoldPanels';
 
@@ -54,7 +55,7 @@ type CardProps = {
   quietMode: boolean;
   startRung?: Rung;
   /** Pieces still weak (fewer than two Got it marks in a row): drilled one by one before any whole-sentence writing. */
-  weakPieces?: Piece[];
+  weakPieces?: DrillPiece[];
   judge?: JudgeAsk;
   onEvent: (event: LessonEventInput) => void;
   onClose: () => void;

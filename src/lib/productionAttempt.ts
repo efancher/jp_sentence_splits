@@ -94,9 +94,16 @@ export interface ProductionAttemptDetail {
   scaffoldShown?: number;
   /** A piece-drill session (not a whole-sentence attempt): the explicit Got it / Not yet mark per piece. Never moves placement or Write check spacing. */
   stage?: 'pieces';
-  pieceMarks?: { text: string; known: boolean }[];
+  pieceMarks?: PieceMark[];
   /** Set when this was a variation follow-up (one dimension changed); such attempts never move placement or Write check timing. */
   variation?: string;
+}
+
+/** A piece mark; `viaSentenceId` is set when the piece was practised in that other sentence (the mark still counts for `text`). */
+export interface PieceMark {
+  text: string;
+  known: boolean;
+  viaSentenceId?: string;
 }
 
 export function buildAttemptDetail(input: {
@@ -108,7 +115,7 @@ export function buildAttemptDetail(input: {
   startRung?: Rung;
   scaffoldShown?: number;
   variation?: string;
-  pieceMarks?: { text: string; known: boolean }[];
+  pieceMarks?: PieceMark[];
 }): ProductionAttemptDetail {
   const { ladder, judged } = input;
   return {

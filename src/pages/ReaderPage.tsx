@@ -51,6 +51,7 @@ import { glossesFromWords } from '../lib/chunkGlosses';
 import { mergeChapterConstructionDrafts, mergeChapterWalkthroughs } from '../lib/contextWalkthrough';
 import { WordGlossList, type CompareAids } from '../components/TargetLessonCard';
 import { whenSyncIdle } from '../sync/progress';
+import { getPiecePracticeCandidates } from '../db/repo/piecePractice';
 import { ensureDefaultBookChapter, getDb, getEpisodeFocus, getSavedWordStatus, getReaderEvidenceLevels, getStrengthKnownExpressions, readRowsByKeys, readSentenceAudioKeys, readSentenceAudioByIds, listSentenceLearningEvents, logGlossDecision, logSentenceLearningEvent, resetSentenceWalkthrough, ensureVocabularyItem, getWordMeaningCheckTarget, getReadingCheckTarget, READER_STRENGTH_CACHE_MS, readSettings, updateSettings, withoutUnseenAiLinks, loadOtherWordContexts } from '../db/repository';
 import type { WordContext } from '../lib/wordContexts';
 import { registerReportContext } from '../lib/reportContext';
@@ -164,6 +165,10 @@ export function ReaderPage() {
   const walkthroughProductionPrep = useLiveQuery(
     async () => (walkthroughId ? (await getDb().sentenceExtras.get(walkthroughId))?.productionPrep : undefined),
     [walkthroughId],
+  );
+  const piecePracticeCandidates = useLiveQuery(
+    async () => (writeCheckId ? getPiecePracticeCandidates(writeCheckId, bookId) : undefined),
+    [writeCheckId, bookId],
   );
   /** Why a tool that was just tapped could not open on a sentence (shown under it, so a tap never does nothing silently). */
   const [toolNotice, setToolNotice] = useState<{ sentenceId: string; text: string; missingAudio?: boolean } | undefined>();
@@ -1817,6 +1822,7 @@ export function ReaderPage() {
                       constructionDrafts={data.constructionDrafts}
                       contextWalkthrough={data.contextWalkthroughs[row.sentence.id]}
                       productionPrep={walkthroughProductionPrep}
+                      practiceCandidates={piecePracticeCandidates}
                       startProducing={isWriteRoute}
                       onProducingChange={(producing) => setWriteCheckId((current) => (producing ? row.sentence.id : current === row.sentence.id ? undefined : current))}
                       productionGrammar={(data.patternsBySentence.get(row.sentence.id) ?? []).map((item) => ({ name: item.name, template: item.structuralTemplate || undefined }))}

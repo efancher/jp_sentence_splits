@@ -21,6 +21,7 @@ import { buildClauseMap } from '../lib/clauseMap';
 import { ClauseMapView, ContextStepCard, HighlightedSentence, ParticipantList, WalkthroughCheckView, WordByWordList, WalkthroughContentImport, type RoleHelp } from './ContextWalkthroughView';
 
 
+import { withPracticePieces, type PracticeCandidate } from '../lib/piecePractice';
 import { placementFromAttempts, weakPieces } from '../lib/productionPlacement';
 import { planPieces, topRungFor } from '../lib/productionScaffold';
 import { SentenceProductionCard } from './SentenceProductionCard';
@@ -139,6 +140,7 @@ export function SentenceWalkthrough({
   startProducing = false,
   onProducingChange,
   importTarget,
+  practiceCandidates,
   events = [],
   onEvent,
   englishUnderChunks = false,
@@ -176,6 +178,8 @@ export function SentenceWalkthrough({
   onProducingChange?: (producing: boolean) => void;
   /** Where to save a contextual walkthrough for this sentence (enables the "add one" panel on older sentences). */
   importTarget?: { bookId: string; chapterId: string };
+  /** Other sentences with production prep, to practise weak pieces on (see lib/piecePractice). */
+  practiceCandidates?: PracticeCandidate[];
   /** Earlier lesson events for this book, to show what has been practised/compared. */
   events?: SentenceLearningEvent[];
   onEvent?: (event: LessonEventInput) => void;
@@ -313,7 +317,12 @@ export function SentenceWalkthrough({
         targetGrammar={productionGrammar?.[0]?.name}
         visitId={visitId}
         quietMode={quietMode}
-        weakPieces={weakPieces(productionEvents, planPieces(sentence.japanese, productionPrep.hints, 0) ?? [])}
+        weakPieces={withPracticePieces(
+          weakPieces(productionEvents, planPieces(sentence.japanese, productionPrep.hints, 0) ?? []),
+          sentence.japanese,
+          productionPrep.hints,
+          practiceCandidates ?? [],
+        )}
         startRung={placementFromAttempts(productionEvents, topRungFor(sentence.japanese, productionPrep.hints)).rung}
         onEvent={emit}
         onClose={() => setProducing(false)}

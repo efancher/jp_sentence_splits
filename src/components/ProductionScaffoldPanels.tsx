@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { gradeDictation } from '../lib/dictationAnswer';
+import type { PieceMark } from '../lib/productionAttempt';
+import type { DrillPiece } from '../lib/piecePractice';
 import type { GapSegment, Piece } from '../lib/productionScaffold';
 
 type GapStatus = 'open' | 'right' | 'wrong' | 'shown';
@@ -152,15 +154,16 @@ export function PieceBuild({
  * Stage 1 of the Write check: the sentence's pieces one at a time, each cued by its meaning. The local compare is feedback
  * only; "Got it" / "Not yet" is the learner's own mark. A piece is known after two Got it marks in a row (across sessions).
  */
-export function PieceDrill({ pieces, onFinish }: { pieces: Piece[]; onFinish: (marks: { text: string; known: boolean }[]) => void }) {
+export function PieceDrill({ pieces, onFinish }: { pieces: DrillPiece[]; onFinish: (marks: PieceMark[]) => void }) {
   const [index, setIndex] = useState(0);
-  const [marks, setMarks] = useState<{ text: string; known: boolean }[]>([]);
+  const [marks, setMarks] = useState<PieceMark[]>([]);
   const [typed, setTyped] = useState('');
   const [result, setResult] = useState<'right' | 'wrong' | 'shown' | null>(null);
-  const piece = pieces[index]!;
+  const drillPiece = pieces[index]!;
+  const piece = drillPiece.practice ?? drillPiece;
 
   function mark(known: boolean) {
-    const next = [...marks, { text: piece.text, known }];
+    const next = [...marks, { text: drillPiece.text, known, ...(drillPiece.practice ? { viaSentenceId: drillPiece.practice.sentenceId } : {}) }];
     setTyped('');
     setResult(null);
     if (index + 1 >= pieces.length) onFinish(next);
@@ -173,6 +176,7 @@ export function PieceDrill({ pieces, onFinish }: { pieces: Piece[]; onFinish: (m
   return (
     <div className="stack" style={{ gap: '0.4rem' }}>
       <div className="muted">Piece {index + 1} of {pieces.length}: say each part before the whole sentence</div>
+      {drillPiece.practice ? <div className="muted">Same word, in a different sentence from your books</div> : null}
       <div>Write in Japanese: <strong>{piece.cue}</strong></div>
       <input
         lang="ja"
