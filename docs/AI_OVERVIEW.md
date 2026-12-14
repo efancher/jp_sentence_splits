@@ -680,9 +680,7 @@ Needed help rating, attempts with no hint or reference opened, attempts per
 start rung, sentences whose latest attempt was Easy, piece drills, variation
 follow-ups, "disagree with the judge" presses, and planned Write check steps
 completed / skipped / pending; the judge verdict is never counted as a
-result), the i+1 status, retention and reviews-per-week for the cards that
-remain (`reading_in_context`, sentence audio), Shadowing, FSRS confidence
-(`fsrsConfidence.ts`), **Step usefulness** (`stepUsefulness.ts`; the planner's
+result), the i+1 status, Shadowing, **Step usefulness** (`stepUsefulness.ts`; the planner's
 flags split `sentence_learning` into Sentence lesson / Fresh try / Read /
 Write / Word / Grammar check / reader tools via `stepUsefulnessKind`, phrase
 shadows apart from whole-sentence shadows), Grammar strength, "After a

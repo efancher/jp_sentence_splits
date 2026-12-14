@@ -534,8 +534,8 @@ and possible extensions. This snapshot does not certify a live deployment.
   the card-era panels (Vocabulary, Grammar, Words learned, New-card backlog,
   Skill coverage, Sentence mastery, Self-rating check, Leech list, What to work
   on, Blind spots); their lib/repo builders remain unused except the mastery arcs
-  on the sentence deep-dive page. Retention and Reviews per week are labelled as
-  card reviews. Checked with unit/jsdom tests only; not browser-verified.
+  on the sentence deep-dive page. The card Retention, Reviews per week and FSRS confidence panels were removed too (cards
+  are no longer part of learning). Checked with unit/jsdom tests only; not browser-verified.
 
 ## Test and maintenance review
 

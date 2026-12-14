@@ -18,17 +18,6 @@ function renderProgressPage() {
   );
 }
 
-const FSRS_REVIEW = {
-  due: '2026-10-01T00:00:00.000Z',
-  stability: 10,
-  difficulty: 5,
-  elapsedDays: 0,
-  scheduledDays: 5,
-  learningSteps: 0,
-  reps: 3,
-  lapses: 0,
-  state: 'review' as const,
-};
 
 describe('ProgressPage', () => {
   beforeEach(async () => {
@@ -39,29 +28,6 @@ describe('ProgressPage', () => {
   it('prompts for data when there is no history', async () => {
     renderProgressPage();
     expect(await screen.findByText(/Nothing to report yet/)).toBeInTheDocument();
-  });
-
-  it('summarises recall success from logged card reviews', async () => {
-    const db = getDb();
-    const now = new Date().toISOString();
-    await db.studyItems.add({
-      id: 'si-1',
-      subjectType: 'sentence',
-      subjectId: 'sent-1',
-      activityType: 'reading_in_context',
-      fsrsState: FSRS_REVIEW,
-      createdAt: now,
-      updatedAt: now,
-    });
-    await db.reviews.bulkAdd([
-      { id: 'r-1', studyItemId: 'si-1', timestamp: now, rating: 'good', source: 'scheduled_review' },
-      { id: 'r-2', studyItemId: 'si-1', timestamp: now, rating: 'again', source: 'scheduled_review' },
-    ]);
-
-    renderProgressPage();
-
-    expect(await screen.findByText('Recall success (all time)')).toBeInTheDocument();
-    expect(screen.getAllByText('50%').length).toBeGreaterThanOrEqual(1);
   });
 
   it('shows the Write check panel with the learner ratings', async () => {

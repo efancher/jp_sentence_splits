@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import {
-  getFsrsConfidenceSnapshot,
   getStuckSentenceSnapshot,
   getProgressReport,
   getOpenContentReports,
@@ -18,7 +17,6 @@ import {
   type IPlusOneStatusReport,
 } from '../db/repository';
 import type { TrendDirection } from '../lib/pronunciationProfile';
-import type { WeekBucket } from '../lib/progressReport';
 import { LEVEL_NAMES, summariseGloss } from '../lib/glossSkill';
 import { listGlossDecisions } from '../db/repository';
 import { SHADOW_POOL_BOOK_LIMIT } from '../lib/sessionPlannerConfig';
@@ -142,43 +140,6 @@ function StatRow({ label, value, hint }: { label: string; value: string; hint?: 
   );
 }
 
-function WeekBars({
-  weeks,
-  value,
-  format,
-}: {
-  weeks: WeekBucket[];
-  value: (week: WeekBucket) => number;
-  format?: (n: number) => string;
-}) {
-  const max = Math.max(1, ...weeks.map(value));
-  return (
-    <div className="stack" style={{ gap: '0.35rem' }}>
-      {weeks.map((week) => {
-        const n = value(week);
-        return (
-          <div key={week.weekStart} className="stack" style={{ gap: '0.15rem' }}>
-            <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span className="muted" style={{ fontSize: '0.8rem' }}>
-                {new Date(`${week.weekStart}T00:00:00.000Z`).toLocaleDateString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                })}
-              </span>
-              <span className="muted" style={{ fontSize: '0.8rem' }}>
-                {format ? format(n) : n}
-              </span>
-            </div>
-            <div className="progress-bar">
-              <span style={{ width: `${Math.round((n / max) * 100)}%` }} />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** Start rungs of the Write check card (see `productionScaffold.ts`). */
 const WRITE_RUNG_LABELS: Record<number, string> = {
   0: 'blank',
@@ -213,7 +174,6 @@ const TARGET_KIND_LABELS: Record<string, string> = {
 export function ProgressPage() {
   const report = useLiveQuery(() => getProgressReport(), []);
   const glossSummary = useLiveQuery(async () => summariseGloss(await listGlossDecisions()), []);
-  const fsrsConfidence = useLiveQuery(() => getFsrsConfidenceSnapshot(), []);
   const stepUsefulness = useLiveQuery(() => getStepUsefulness(), []);
   const grammarStrength = useLiveQuery(() => getGrammarStrengthReport(), []);
   const writeCheck = useLiveQuery(() => getWriteCheckReport(), []);
@@ -231,12 +191,12 @@ export function ProgressPage() {
           <p className="muted">Loading…</p>
         ) : !report.hasData ? (
           <p className="muted">
-            Nothing to report yet — do some reviews and shadowing and this screen fills in from the
+            Nothing to report yet — do some lessons and shadowing and this screen fills in from the
             evidence they log.
           </p>
         ) : (
           <p className="muted" style={{ margin: 0, fontSize: '0.85rem' }}>
-            Sentence and episode progress comes first; word and card statistics below are supporting
+            Sentence lessons and checks come first; the panels below are supporting
             evidence. Everything is recomputed from your activity — nothing here is stored or
             editable.
           </p>
@@ -348,23 +308,6 @@ export function ProgressPage() {
           ) : null}
 
           <section className="panel stack">
-            <h3 style={{ margin: 0 }}>Retention (card reviews)</h3>
-            <StatRow
-              label={`Recall success (last ${report.retention.windowDays} days)`}
-              value={formatPercent(report.retention.windowRate)}
-              hint={`${report.retention.recalled} of ${report.retention.scheduledReviews} scheduled reviews`}
-            />
-            <StatRow
-              label="Recall success (all time)"
-              value={formatPercent(report.retention.allTimeRate)}
-            />
-            <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-              Share of scheduled reviews you passed (any rating other than "Again"). Natural
-              encounters aren't counted.
-            </p>
-          </section>
-
-          <section className="panel stack">
             <h3 style={{ margin: 0 }}>Shadowing</h3>
             {report.shadowing.attemptsAnalyzed === 0 ? (
               <p className="muted">No analyzed attempts yet.</p>
@@ -379,11 +322,6 @@ export function ProgressPage() {
                 <StatRow label="Pitch trend" value={trendLabel(report.shadowing.pitchTrend)} />
               </>
             )}
-          </section>
-
-          <section className="panel stack">
-            <h3 style={{ margin: 0 }}>Card reviews per week</h3>
-            <WeekBars weeks={report.weeks} value={(week) => week.reviews} />
           </section>
 
         </>
@@ -440,31 +378,6 @@ export function ProgressPage() {
           </p>
         </section>
       ) : null}
-
-      <section className="panel stack">
-        <h3 style={{ margin: 0 }}>Card reviews (FSRS confidence)</h3>
-        {fsrsConfidence === undefined ? (
-          <p className="muted">Loading…</p>
-        ) : !fsrsConfidence.hasData ? (
-          <p className="muted">No active study items yet.</p>
-        ) : (
-          <>
-            <StatRow
-              label="Average predicted recall right now"
-              value={formatPercent(fsrsConfidence.averageRetrievability)}
-              hint={`${fsrsConfidence.activeCount} active items`}
-            />
-            {fsrsConfidence.buckets.map((bucket) => (
-              <StatRow key={bucket.label} label={bucket.label} value={String(bucket.count)} />
-            ))}
-            <p className="muted" style={{ margin: 0, fontSize: '0.8rem' }}>
-              FSRS's own live estimate of how likely you are to recall each active item right
-              now — a lot piled in the low buckets means reviews are lagging behind schedule;
-              everything at 95%+ means you're reviewing more than the schedule needs.
-            </p>
-          </>
-        )}
-      </section>
 
       <section className="panel stack">
         <h3 style={{ margin: 0 }}>Step usefulness</h3>
