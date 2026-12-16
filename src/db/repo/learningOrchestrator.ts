@@ -783,7 +783,8 @@ export async function findListeningToolCandidates(
   return due.map((entry) => ({
     bookId: membershipBySentence.get(entry.sentenceId)!.bookId,
     sentenceId: entry.sentenceId,
-    preview: byId.get(entry.sentenceId)?.japanese.slice(0, 24) ?? '',
+    // Listening steps (Ear tiles / Dictation) are done by ear, so the title must not print the Japanese answer.
+    preview: (byId.get(entry.sentenceId)?.translation ?? '').slice(0, 40),
     reason: entry.reason,
     tool: entry.tool,
   }));
