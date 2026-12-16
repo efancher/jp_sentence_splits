@@ -433,6 +433,32 @@ describe('ShadowingController shadow mode', () => {
     await new Promise((r) => setTimeout(r, 30));
   });
 
+  it('ignores a stale position right after the gap seek instead of re-entering the pause', async () => {
+    const controller = new ShadowingController();
+    const takes: Array<{ blob: Blob; durationMs: number }> = [];
+    await controller.startShadowLoop(new Blob(['ref']), {
+      range: { startMs: 500, endMs: 1_500 },
+      gapMs: 300,
+      onRep: (take) => takes.push(take),
+    });
+    const player = FakeShadowReferencePlayer.instances.at(-1)!;
+    // Safari-style: seeks don't land; the element keeps reporting its old position.
+    player.seek = vi.fn();
+    player.fakeCurrentTime = 1.6;
+    await new Promise((r) => setTimeout(r, 150));
+    expect(controller.isShadowLoopInGap()).toBe(true);
+    await new Promise((r) => setTimeout(r, 400));
+    // Gap over and unmuted; the stale 1.6 must not start another pause.
+    expect(player.setMuted).toHaveBeenLastCalledWith(false);
+    expect(controller.isShadowLoopInGap()).toBe(false);
+    const mutes = player.setMuted.mock.calls.filter(([m]) => m === true).length;
+    await new Promise((r) => setTimeout(r, 250));
+    expect(player.setMuted.mock.calls.filter(([m]) => m === true)).toHaveLength(mutes);
+
+    controller.stopShadowLoop();
+    await new Promise((r) => setTimeout(r, 30));
+  });
+
   it('shortening the gap live cuts the running pause short', async () => {
     const controller = new ShadowingController();
     await controller.startShadowLoop(new Blob(['ref']), {

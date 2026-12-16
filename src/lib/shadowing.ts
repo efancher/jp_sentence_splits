@@ -79,6 +79,8 @@ export class ShadowingController {
         leadInUntil?: number;
         /** After a seek the element can report its old position for a while (Safari on blobs); ignore range checks until then. */
         settleUntil?: number;
+        /** Position the element reported just before the gap/lead-in seek; seeing it again inside the settle window means the seek hasn't landed. */
+        settleStaleAt?: number;
         /** Wall-clock time of the last recorder cycle, so a stalled element can't count reps in a burst. */
         lastCycleAt: number;
       }
@@ -308,9 +310,8 @@ export class ShadowingController {
       // Countdown over: the reference has been playing muted, so rewind it to the rep start as it unmutes.
       loop.leadInUntil = undefined;
       const startSec = loop.range ? loop.range.startMs / 1000 : 0;
-      this.shadowPlayer.seek(startSec);
+      this.seekForRepStart(loop, startSec);
       this.shadowPlayer.setMuted(false);
-      loop.lastCurrentTime = startSec;
       return;
     }
     if (loop.gapUntil !== undefined) {
@@ -319,8 +320,7 @@ export class ShadowingController {
       // because iOS Safari won't let a timer call play() again — only seek and unmute are allowed.
       loop.gapUntil = undefined;
       const startSec = loop.range ? loop.range.startMs / 1000 : 0;
-      this.shadowPlayer.seek(startSec);
-      loop.lastCurrentTime = startSec;
+      this.seekForRepStart(loop, startSec);
       if (loop.leadInMs > 0) {
         // The new take starts now, so it records the countdown too; the reference stays muted until it ends.
         loop.leadInUntil = Date.now() + loop.leadInMs;
@@ -333,11 +333,19 @@ export class ShadowingController {
     if (loop.gapMs > 0 || loop.leadInMs > 0) {
       const startSec = loop.range ? loop.range.startMs / 1000 : 0;
       const endSec = loop.range ? loop.range.endMs / 1000 : (this.shadowPlayer.duration() ?? loop.clipSeconds);
+      // Right after a seek the element can keep reporting its old (end-of-range) position; without
+      // this guard that read looked like a finished rep, so the loop re-entered the pause and
+      // skipped the audio entirely, several times over, until a seek landed in time.
+      if (loop.settleUntil !== undefined) {
+        const stale = loop.settleStaleAt !== undefined && Math.abs(now - loop.settleStaleAt) < 0.05;
+        if (Date.now() < loop.settleUntil && (this.shadowPlayer.isSeeking() || stale)) return;
+        loop.settleUntil = undefined;
+        loop.settleStaleAt = undefined;
+      }
       const wrapped = loop.lastCurrentTime - now > 0.5;
       if (now >= endSec - 0.02 || now < startSec - 0.05 || wrapped) {
         this.shadowPlayer.setMuted(true);
-        this.shadowPlayer.seek(startSec);
-        loop.lastCurrentTime = startSec;
+        this.seekForRepStart(loop, startSec);
         loop.gapUntil = Date.now() + loop.gapMs;
         return;
       }
@@ -374,6 +382,14 @@ export class ShadowingController {
     const wrapped = loop.lastCurrentTime - now > loop.clipSeconds / 2;
     loop.lastCurrentTime = now;
     if (wrapped) this.cycleShadowLoopRecorder(loop);
+  }
+
+  /** Seek the reference to a rep start and remember the pre-seek position so a stale read isn't mistaken for the rep ending. */
+  private seekForRepStart(loop: NonNullable<ShadowingController['shadowLoop']>, startSec: number): void {
+    loop.settleStaleAt = this.shadowPlayer.currentTime();
+    this.shadowPlayer.seek(startSec);
+    loop.lastCurrentTime = startSec;
+    loop.settleUntil = Date.now() + SEEK_SETTLE_MS;
   }
 
   private cycleShadowLoopRecorder(
