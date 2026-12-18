@@ -258,7 +258,8 @@ describe('ReaderPage (always-available chapter read-along)', () => {
     Element.prototype.scrollIntoView = vi.fn(); // the planner route scrolls the row into view
     renderReaderPage('/books/book-1/write/sent-1');
 
-    await screen.findByText('I read a book.');
+    // The prompt's "book" is highlighted (gloss fallback), so the text is split across elements.
+    await screen.findByText((_, element) => element?.tagName === 'STRONG' && element.textContent === 'I read a book.');
     await waitFor(() => expect(screen.queryByText('本を読みます。')).not.toBeInTheDocument());
 
     await user.click(screen.getByRole('button', { name: 'Back to the walkthrough' }));
