@@ -41,7 +41,8 @@ export interface ProductionPrep {
   version: number;
 }
 
-export const PRODUCTION_PREP_VERSION = 3;
+/** 4: hints carry the English span they cover (English-marked cloze). Older prep is flagged "outdated" per book, never re-prepped automatically. */
+export const PRODUCTION_PREP_VERSION = 4;
 export const PRODUCTION_PREP_HEADING = 'PRODUCTION';
 
 export const PRODUCTION_INSTRUCTION_LINES: string[] = [

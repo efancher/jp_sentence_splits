@@ -30,8 +30,9 @@ and possible extensions. This snapshot does not certify a live deployment.
   highlighted in the English prompt, via an optional third `HINT:` field
   (`ProductionHint.english`, validated against the prompt). Prep made before this
   has no spans, so its blanks fall back to marking a hint's whole-word gloss when
-  it appears in the prompt (otherwise unmarked) until regenerated (version not
-  bumped, to avoid a library-wide re-prep). The piece drill, which is what the
+  it appears in the prompt (otherwise unmarked) until regenerated (prep version 4:
+  older prep shows as "outdated" in each book's assistant panel and is re-prepped
+  per book, with approval; nothing runs automatically). The piece drill, which is what the
   daily session shows first, uses the same marking: the English prompt
   highlights the piece's words and the Japanese sentence is shown with the piece
   blanked (a practice piece in another sentence shows only the blanked Japanese;
