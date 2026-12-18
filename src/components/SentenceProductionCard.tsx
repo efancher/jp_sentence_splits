@@ -92,6 +92,8 @@ export function SentenceProductionCard(props: CardProps) {
         <div lang="en"><strong>{props.prep.prompt}</strong></div>
         <PieceDrill
           pieces={drillPieces}
+          prompt={props.prep.prompt}
+          japanese={props.sentence.japanese}
           onFinish={(marks) => {
             const known = marks.filter((m) => m.known).length;
             props.onEvent({

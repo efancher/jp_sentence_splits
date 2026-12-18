@@ -135,7 +135,7 @@ describe('SentenceProductionCard', () => {
 });
 
 describe('SentenceProductionCard scaffold rungs', () => {
-  const gapPrep: ProductionPrep = { ...prep, hints: [{ japanese: '朝ご飯', meaning: 'breakfast' }, { japanese: '食べ', meaning: 'eat' }] };
+  const gapPrep: ProductionPrep = { ...prep, prompt: 'Something was consumed early.', hints: [{ japanese: '朝ご飯', meaning: 'breakfast' }, { japanese: '食べ', meaning: 'eat' }] };
   const longSentence = { id: 's2', japanese: '昨日は友達と一緒に新しいレストランでおいしい魚を食べました。' };
   const longPrep: ProductionPrep = {
     ...prep,
@@ -273,6 +273,29 @@ describe('SentenceProductionCard piece drill', () => {
     });
     expect(screen.getByRole('status')).toHaveTextContent('1 marked Got it, 1 not yet');
     expect(screen.queryByLabelText('Your Japanese')).toBeNull();
+  });
+
+  it('marks the piece in the English prompt and blanks it in the Japanese sentence', async () => {
+    const user = userEvent.setup();
+    const onEvent = vi.fn();
+    render(
+      <SentenceProductionCard
+        sentence={drillSentence}
+        prep={{ ...prep, prompt: 'I ate breakfast alone.' }}
+        grammar={[]}
+        visitId="v"
+        quietMode={false}
+        weakPieces={[{ text: '朝ご飯', cue: 'breakfast', terms: [{ meaning: 'breakfast', english: 'breakfast' }] }]}
+        onEvent={onEvent}
+        onClose={() => undefined}
+      />,
+    );
+    expect(screen.getByLabelText('English sentence with the piece marked')).toHaveTextContent('I ate breakfast alone.');
+    expect(screen.getByLabelText('English sentence with the piece marked').querySelector('mark')).toHaveTextContent('breakfast');
+    const blanked = screen.getByLabelText('Sentence with the piece blanked');
+    expect(blanked).toHaveTextContent('＿＿＿を食べました。');
+    await user.click(screen.getByRole('button', { name: 'Show this piece' }));
+    expect(blanked).toHaveTextContent('朝ご飯を食べました。');
   });
 
   it('lets the learner skip the drill and write the sentence', async () => {

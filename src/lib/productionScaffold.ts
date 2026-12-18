@@ -24,6 +24,24 @@ export interface HintSpan {
   end: number;
   text: string;
   meaning: string;
+  /** The prep's English span for this hint, when it named one. */
+  english?: string;
+}
+
+/** What the English prompt can be searched for: the prep's span, else the gloss itself. */
+export interface EnglishTerm {
+  english?: string;
+  meaning: string;
+}
+
+/**
+ * The words of `prompt` this term stands for: the prep's span when it is in the prompt, else the gloss (without any
+ * parenthetical) when that appears there as whole words, e.g. "cream" for older prep that named no spans.
+ */
+export function resolveEnglish(term: EnglishTerm, prompt: string): string | undefined {
+  if (term.english && findEnglish(prompt, term.english)) return term.english;
+  const gloss = term.meaning.replace(/\([^)]*\)/g, '').trim();
+  return gloss.length >= 3 && findEnglish(prompt, gloss, true) ? gloss : undefined;
 }
 
 /** Where each hint sits in the sentence, in order and without overlap; a hint that cannot be found is dropped. */
@@ -35,7 +53,7 @@ export function locateHints(japanese: string, hints: readonly ProductionHint[]):
     const start = japanese.indexOf(hint.japanese, from);
     if (start < 0) continue;
     const end = start + hint.japanese.length;
-    spans.push({ start, end, text: hint.japanese, meaning: hint.meaning });
+    spans.push({ start, end, text: hint.japanese, meaning: hint.meaning, ...(hint.english ? { english: hint.english } : {}) });
     from = end;
   }
   return spans;
@@ -65,13 +83,13 @@ function particleAfter(japanese: string, span: HintSpan, limit: number): string 
 }
 
 /** Where `english` sits in the prompt (case-insensitive, whole words when possible), or null. */
-function findEnglish(prompt: string, english: string): [number, number] | null {
+function findEnglish(prompt: string, english: string, wholeOnly = false): [number, number] | null {
   const needle = english.trim().toLowerCase();
   if (!needle) return null;
   const haystack = prompt.toLowerCase();
   const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const whole = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'u').exec(haystack);
-  const start = whole ? whole.index : haystack.indexOf(needle);
+  const start = whole ? whole.index : wholeOnly ? -1 : haystack.indexOf(needle);
   return start < 0 ? null : [start, start + needle.length];
 }
 
@@ -83,8 +101,7 @@ function findEnglish(prompt: string, english: string): [number, number] | null {
  */
 export function planGaps(japanese: string, hints: readonly ProductionHint[], rung: 3 | 4, prompt?: string): GapSegment[] | null {
   const located = locateHints(japanese, hints).map((span, index, all) => {
-    const hint = hints.find((h) => h.japanese === span.text && h.meaning === span.meaning);
-    const english = prompt && hint?.english && findEnglish(prompt, hint.english) ? hint.english : undefined;
+    const english = prompt ? resolveEnglish(span, prompt) : undefined;
     const particle = particleAfter(japanese, span, all[index + 1]?.start ?? japanese.length);
     return { span, english, particle };
   });
@@ -143,10 +160,21 @@ export function markPrompt(prompt: string, segments: readonly GapSegment[]): Pro
   return parts;
 }
 
+/** The English prompt with the words of every term that can be found in it marked (all as blank 0); unmarked when none can. */
+export function markPromptTerms(prompt: string, terms: readonly EnglishTerm[]): PromptPart[] {
+  const segments: GapSegment[] = terms.map((term) => {
+    const english = resolveEnglish(term, prompt);
+    return { text: '', gap: { meaning: term.meaning, ...(english ? { english } : {}) } };
+  });
+  return markPrompt(prompt, segments).map((part) => (part.gap === undefined ? part : { text: part.text, gap: 0 }));
+}
+
 export interface Piece {
   text: string;
   /** What this piece means, from the hints inside it. */
   cue: string;
+  /** What to look for in the English prompt to mark this piece (one per hint inside it). */
+  terms?: EnglishTerm[];
 }
 
 /** The sentence in 3-4 consecutive pieces, each starting at a key word; null when it is too short or has too few key words. */
@@ -177,7 +205,11 @@ export function planPieces(japanese: string, hints: readonly ProductionHint[], m
     const extra = unglossedText(japanese, piece.start, piece.end, piece.spans);
     const cue = piece.cues.join(', ');
     // The piece is checked against its whole text, so the cue must account for all of it.
-    return { text: japanese.slice(piece.start, piece.end), cue: extra.length > 0 ? `${cue} (plus ${extra.join(' ')}, shown as given)` : cue };
+    return {
+      text: japanese.slice(piece.start, piece.end),
+      cue: extra.length > 0 ? `${cue} (plus ${extra.join(' ')}, shown as given)` : cue,
+      terms: piece.spans.map((span) => ({ meaning: span.meaning, ...(span.english ? { english: span.english } : {}) })),
+    };
   });
 }
 

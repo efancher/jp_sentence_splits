@@ -29,8 +29,13 @@ and possible extensions. This snapshot does not certify a live deployment.
   noun-like word takes its following particle) and the matching words are
   highlighted in the English prompt, via an optional third `HINT:` field
   (`ProductionHint.english`, validated against the prompt). Prep made before this
-  has no spans, so its blanks stay unmarked until regenerated (version not bumped,
-  to avoid a library-wide re-prep). Before any whole-sentence writing the
+  has no spans, so its blanks fall back to marking a hint's whole-word gloss when
+  it appears in the prompt (otherwise unmarked) until regenerated (version not
+  bumped, to avoid a library-wide re-prep). The piece drill, which is what the
+  daily session shows first, uses the same marking: the English prompt
+  highlights the piece's words and the Japanese sentence is shown with the piece
+  blanked (a practice piece in another sentence shows only the blanked Japanese;
+  not browser-tested). Before any whole-sentence writing the
   card drills each weak piece (3+ located hints, any length): a piece is known
   after two "Got it" marks in a row (self-marked, `production.stage: 'pieces'`
   events, no schema change); the chain/gap rungs open once every piece is known. Not yet browser-tested. Sentences new to writing are offered shortest first (`shortestNewFirst`). Write checks are interleaved by grammar

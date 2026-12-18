@@ -11,7 +11,7 @@ export interface PracticeCandidate {
 
 /** A drill piece, optionally practised in another sentence. `text`/`cue` stay the original piece (marks are keyed by `text`). */
 export interface DrillPiece extends Piece {
-  practice?: { text: string; cue: string; sentenceId: string };
+  practice?: { text: string; cue: string; sentenceId: string; japanese: string };
 }
 
 /** Pieces shorter than this are mostly particles and say nothing about the key word. */
@@ -39,14 +39,14 @@ export function withPracticePieces(
   return pieces.map((piece) => {
     const key = pieceKeyWord(piece, japanese, hints);
     if (!key) return piece;
-    let best: { text: string; cue: string; sentenceId: string } | undefined;
+    let best: { text: string; cue: string; sentenceId: string; japanese: string } | undefined;
     for (const { candidate, pieces: candidatePieces } of planned) {
       if (used.has(candidate.sentenceId)) continue;
       for (const other of candidatePieces) {
         if (other.text === piece.text || other.text.length < MIN_PRACTICE_CHARS) continue;
         if (pieceKeyWord(other, candidate.japanese, candidate.hints) !== key) continue;
         if (!best || other.text.length < best.text.length || (other.text.length === best.text.length && candidate.sentenceId < best.sentenceId)) {
-          best = { text: other.text, cue: other.cue, sentenceId: candidate.sentenceId };
+          best = { text: other.text, cue: other.cue, sentenceId: candidate.sentenceId, japanese: candidate.japanese };
         }
       }
     }

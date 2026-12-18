@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { availableRungs, clampRung, locateHints, markPrompt, planGaps, planPieces, topRungFor } from '../src/lib/productionScaffold';
+import { availableRungs, clampRung, locateHints, markPrompt, markPromptTerms, planGaps, planPieces, resolveEnglish, topRungFor } from '../src/lib/productionScaffold';
 
 const short = '朝ご飯を食べました。';
 const shortHints = [{ japanese: '朝ご飯', meaning: 'breakfast' }, { japanese: '食べ', meaning: 'eat' }];
@@ -120,9 +120,15 @@ describe('English cloze', () => {
     expect(segments.map((s) => s.text).join('')).toBe('朝ご飯');
   });
 
-  it('falls back to unmarked blanks for prep without English spans', () => {
-    const segments = planGaps(short, shortHints, 4, prompt)!;
+  it('falls back to unmarked blanks when neither a span nor the gloss appears in the prompt', () => {
+    const segments = planGaps(short, shortHints, 4, 'Something was consumed early.')!;
     expect(segments.find((s) => s.gap)!.gap!.english).toBeUndefined();
-    expect(markPrompt(prompt, segments)).toEqual([{ text: prompt }]);
+    expect(markPrompt('Something was consumed early.', segments)).toEqual([{ text: 'Something was consumed early.' }]);
+  });
+
+  it('marks a whole-word gloss in old prep that has no English spans', () => {
+    expect(resolveEnglish({ meaning: 'breakfast' }, prompt)).toBe('breakfast');
+    expect(resolveEnglish({ meaning: 'eat (verb)' }, prompt)).toBeUndefined();
+    expect(markPromptTerms(prompt, [{ meaning: 'breakfast' }, { meaning: 'alone' }]).filter((p) => p.gap !== undefined).map((p) => p.text)).toEqual(['breakfast', 'alone']);
   });
 });

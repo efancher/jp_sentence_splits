@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { gradeDictation } from '../lib/dictationAnswer';
 import type { PieceMark } from '../lib/productionAttempt';
 import type { DrillPiece } from '../lib/piecePractice';
-import type { GapSegment, Piece } from '../lib/productionScaffold';
+import { markPromptTerms, type GapSegment, type Piece } from '../lib/productionScaffold';
 
 type GapStatus = 'open' | 'right' | 'wrong' | 'shown';
 
@@ -154,13 +154,36 @@ export function PieceBuild({
  * Stage 1 of the Write check: the sentence's pieces one at a time, each cued by its meaning. The local compare is feedback
  * only; "Got it" / "Not yet" is the learner's own mark. A piece is known after two Got it marks in a row (across sessions).
  */
-export function PieceDrill({ pieces, onFinish }: { pieces: DrillPiece[]; onFinish: (marks: PieceMark[]) => void }) {
+export function PieceDrill({
+  pieces,
+  prompt,
+  japanese,
+  onFinish,
+}: {
+  pieces: DrillPiece[];
+  /** The English prompt of the check sentence: the piece's words are marked in it. */
+  prompt?: string;
+  /** The check sentence: shown with the piece blanked so the piece's place in it is clear. */
+  japanese?: string;
+  onFinish: (marks: PieceMark[]) => void;
+}) {
   const [index, setIndex] = useState(0);
   const [marks, setMarks] = useState<PieceMark[]>([]);
   const [typed, setTyped] = useState('');
   const [result, setResult] = useState<'right' | 'wrong' | 'shown' | null>(null);
   const drillPiece = pieces[index]!;
   const piece = drillPiece.practice ?? drillPiece;
+  // The check sentence's own piece is marked in its English prompt; a practice piece lives in another sentence, so only its Japanese is shown.
+  const markedPrompt = useMemo(() => {
+    if (!prompt || drillPiece.practice || !drillPiece.terms?.length) return undefined;
+    const parts = markPromptTerms(prompt, drillPiece.terms);
+    return parts.some((part) => part.gap !== undefined) ? parts : undefined;
+  }, [prompt, drillPiece]);
+  const blankedJapanese = useMemo(() => {
+    const sentence = drillPiece.practice ? drillPiece.practice.japanese : japanese;
+    const at = sentence ? sentence.indexOf(piece.text) : -1;
+    return sentence && at >= 0 ? { before: sentence.slice(0, at), after: sentence.slice(at + piece.text.length) } : undefined;
+  }, [drillPiece, japanese, piece.text]);
 
   function mark(known: boolean) {
     const next = [...marks, { text: drillPiece.text, known, ...(drillPiece.practice ? { viaSentenceId: drillPiece.practice.sentenceId } : {}) }];
@@ -177,6 +200,18 @@ export function PieceDrill({ pieces, onFinish }: { pieces: DrillPiece[]; onFinis
     <div className="stack" style={{ gap: '0.4rem' }}>
       <div className="muted">Piece {index + 1} of {pieces.length}: say each part before the whole sentence</div>
       {drillPiece.practice ? <div className="muted">Same word, in a different sentence from your books</div> : null}
+      {markedPrompt ? (
+        <div lang="en" aria-label="English sentence with the piece marked">
+          {markedPrompt.map((part, position) => (part.gap !== undefined ? <mark key={position}>{part.text}</mark> : <span key={position}>{part.text}</span>))}
+        </div>
+      ) : null}
+      {blankedJapanese ? (
+        <div className="jp jp-lg" lang="ja" aria-label="Sentence with the piece blanked">
+          {blankedJapanese.before}
+          <mark>{result === 'shown' || result === 'wrong' ? piece.text : '＿＿＿'}</mark>
+          {blankedJapanese.after}
+        </div>
+      ) : null}
       <div>Write in Japanese: <strong>{piece.cue}</strong></div>
       <input
         lang="ja"
