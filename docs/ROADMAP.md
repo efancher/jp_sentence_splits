@@ -1642,6 +1642,37 @@ hints.
   off the end). Teaches "verb last, particle-marked chunks float" by feel.
   Variant: an emphasis-weight slider as a chunk moves left.
 
+## Possibilities (mining ASR: speech under music, clip timing)
+
+Found 2026-12-18 on Japanese with Kei ep. 2 (`source-df307a93…`): faster-whisper's
+Silero VAD drops speech over background music, leaving multi-second holes in the
+transcript, and ~17 of 192 clips were cut at spans that did not contain their
+sentence (fixed by hand with `scripts/recut-reference-clips-to-spans.ts`). The
+box (8GB) could not run heavier variants, so these wait for the EVO-X1/X2 64GB
+machines (arrival date unknown).
+
+- **Three-way ASR comparison, scored against real transcripts.** Run the same
+  episode through (a) current settings, (b) loosened VAD (lower threshold, shorter
+  min-silence/speech-pad, or VAD off with a hallucination filter) and (c) Demucs
+  vocal-stem separation used for ASR only (cut clips stay from the original
+  audio). Score each against the PDF transcripts for Kei episodes 141+ (the
+  `ルビなし` files are the no-ruby reference; ep. 1-140 have none), reporting
+  recovered-speech fraction and character error rate. Caveat: later episodes may
+  have less music than ep. 2, so a good score does not prove ep. 2 is fixed; also
+  hand-check known holes (ep. 2: 555-560s, 1282-1289s, 822-836s).
+- **Overlapping-window transcription.** Transcribe ~60s windows with ~10s overlap
+  and recombine, trusting each window's interior over its edges; compare with the
+  current ~480s no-overlap chunks (`ASR_CHUNK_*` in `server/youtube-mining/app/config.py`).
+  Useful for recovering short phrases the long run skipped; costs several times
+  the compute.
+- **Coverage check at import.** Flag stretches longer than a few seconds with no
+  transcribed speech inside a speech-heavy source so the user can re-run those
+  windows instead of discovering the hole as a mis-timed clip.
+- **Clips with two live rows for one sentence** (`sent_ccb6f844` 身につく,
+  `sent_793c574d` 本当に意味ない in ep. 2) are the speaker repeating a phrase;
+  the recut script skips them (needs exactly one live row). Needs a per-row
+  `--audio-id` option if those clips are to be re-cut.
+
 ## Not planned (deliberate)
 
 - **Dictionary H/L marks on conjugation (`sentence_transformation`)
