@@ -22,9 +22,15 @@ and possible extensions. This snapshot does not certify a live deployment.
   1/2/4/8/16/32 days by good days); the card opens at a placement rung derived
   from past attempts (two easy attempts drop it one rung, never raised
   automatically, learner can choose it). Above the hint rungs sit scaffold
-  rungs built from the prep hints: fill one gap, fill several gaps, and for long
+  rungs built from the prep hints: fill one blank, fill several blanks, and for long
   sentences build it piece by piece (two easy attempts drop a scaffold rung;
-  gap checks are local and informational). Before any whole-sentence writing the
+  gap checks are local and informational). The blank rungs are English-marked
+  clozes (2026-12-18): the Japanese sentence is shown with a word blanked (a
+  noun-like word takes its following particle) and the matching words are
+  highlighted in the English prompt, via an optional third `HINT:` field
+  (`ProductionHint.english`, validated against the prompt). Prep made before this
+  has no spans, so its blanks stay unmarked until regenerated (version not bumped,
+  to avoid a library-wide re-prep). Before any whole-sentence writing the
   card drills each weak piece (3+ located hints, any length): a piece is known
   after two "Got it" marks in a row (self-marked, `production.stage: 'pieces'`
   events, no schema change); the chain/gap rungs open once every piece is known. Not yet browser-tested. Sentences new to writing are offered shortest first (`shortestNewFirst`). Write checks are interleaved by grammar

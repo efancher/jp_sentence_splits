@@ -2,8 +2,8 @@
  * The scaffolded rungs of the Write check, above "words and grammar shown":
  *
  *   5  build it piece by piece (long sentences): write one piece at a time, each cued by its meaning
- *   4  one gap: the sentence is shown with its last key word or phrase blanked
- *   3  some gaps: about half the key words and phrases blanked
+ *   4  one blank: the English prompt marks a word or phrase; the Japanese sentence shows it blanked (with its particle)
+ *   3  some blanks: about half the key words and phrases, each marked in the English prompt
  *
  * Gaps and pieces come from the production prep's hints (exact text from the sentence, in order), so no extra
  * analysis is needed. Pure: no DB, no model calls. Checking is a local, informational compare; the rating stays
@@ -44,28 +44,103 @@ export function locateHints(japanese: string, hints: readonly ProductionHint[]):
 export interface GapSegment {
   text: string;
   /** Present when this stretch is blanked; the meaning cues the learner. */
-  gap?: { meaning: string };
+  gap?: {
+    meaning: string;
+    /** The words of the English prompt this blank stands for, when the prep named them and they are in the prompt. */
+    english?: string;
+    /** The blank includes the particle that follows the word, so the learner supplies it too. */
+    particle?: boolean;
+  };
 }
 
-/** The sentence cut into shown text and blanks for rung 3 (about half the key words) or 4 (the last one); null when nothing can be blanked. */
-export function planGaps(japanese: string, hints: readonly ProductionHint[], rung: 3 | 4): GapSegment[] | null {
-  const spans = locateHints(japanese, hints);
-  if (spans.length === 0) return null;
-  const count = rung === 4 ? 1 : Math.min(spans.length, Math.max(2, Math.ceil(spans.length / 2)));
+/** Particles that can follow a noun-like key word; two-character ones first so they win over their first character. */
+const FOLLOWING_PARTICLE = /^(から|まで|より|だけ|など|でも|には|では|とも|へは|は|が|を|に|で|と|も|へ|の|や)/;
+const ENDS_IN_KANJI_OR_KATAKANA = /[㐀-鿿゠-ヿ]$/;
+
+/** The particle right after a noun-like span (it ends in kanji or katakana), when it fits before `limit`; else ''. */
+function particleAfter(japanese: string, span: HintSpan, limit: number): string {
+  if (!ENDS_IN_KANJI_OR_KATAKANA.test(span.text)) return '';
+  const match = FOLLOWING_PARTICLE.exec(japanese.slice(span.end, limit));
+  return match ? match[1]! : '';
+}
+
+/** Where `english` sits in the prompt (case-insensitive, whole words when possible), or null. */
+function findEnglish(prompt: string, english: string): [number, number] | null {
+  const needle = english.trim().toLowerCase();
+  if (!needle) return null;
+  const haystack = prompt.toLowerCase();
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'u').exec(haystack);
+  const start = whole ? whole.index : haystack.indexOf(needle);
+  return start < 0 ? null : [start, start + needle.length];
+}
+
+/**
+ * The sentence cut into shown text and blanks for rung 3 (about half the key words) or 4 (the last one); null when
+ * nothing can be blanked. With the English `prompt`, blanks whose hint names words that are in it are preferred (and
+ * must not share those words), so each blank can be marked in the English sentence; a noun-like word's following
+ * particle is blanked with it.
+ */
+export function planGaps(japanese: string, hints: readonly ProductionHint[], rung: 3 | 4, prompt?: string): GapSegment[] | null {
+  const located = locateHints(japanese, hints).map((span, index, all) => {
+    const hint = hints.find((h) => h.japanese === span.text && h.meaning === span.meaning);
+    const english = prompt && hint?.english && findEnglish(prompt, hint.english) ? hint.english : undefined;
+    const particle = particleAfter(japanese, span, all[index + 1]?.start ?? japanese.length);
+    return { span, english, particle };
+  });
+  // Prefer spans that can be marked in the English prompt; old preps without them fall back to every span.
+  const marked = located.filter((item) => item.english);
+  const pool = marked.length > 0 ? marked : located;
+  if (pool.length === 0) return null;
+  const count = rung === 4 ? 1 : Math.min(pool.length, Math.max(2, Math.ceil(pool.length / 2)));
   // Blank from the end, every other word, so the blanks are spread out: the last word is always one of them.
   const chosen = new Set<number>();
-  for (let index = spans.length - 1; chosen.size < count && index >= 0; index -= 2) chosen.add(index);
-  for (let index = spans.length - 2; chosen.size < count && index >= 0; index -= 2) chosen.add(index);
+  const taken: Array<[number, number]> = [];
+  const take = (index: number) => {
+    const english = pool[index]!.english;
+    const range = english && prompt ? findEnglish(prompt, english) : null;
+    if (range && taken.some(([a, b]) => range[0] < b && a < range[1])) return;
+    if (range) taken.push(range);
+    chosen.add(index);
+  };
+  for (let index = pool.length - 1; chosen.size < count && index >= 0; index -= 2) take(index);
+  for (let index = pool.length - 2; chosen.size < count && index >= 0; index -= 2) take(index);
   const segments: GapSegment[] = [];
   let cursor = 0;
-  spans.forEach((span, index) => {
+  pool.forEach(({ span, english, particle }, index) => {
     if (!chosen.has(index)) return;
     if (span.start > cursor) segments.push({ text: japanese.slice(cursor, span.start) });
-    segments.push({ text: span.text, gap: { meaning: span.meaning } });
-    cursor = span.end;
+    segments.push({ text: span.text + particle, gap: { meaning: span.meaning, ...(english ? { english } : {}), ...(particle ? { particle: true } : {}) } });
+    cursor = span.end + particle.length;
   });
   if (cursor < japanese.length) segments.push({ text: japanese.slice(cursor) });
   return segments;
+}
+
+export interface PromptPart {
+  text: string;
+  /** 0-based index of the blank this stretch of the English prompt stands for. */
+  gap?: number;
+}
+
+/** The English prompt cut so each blank's words can be marked; blanks with no English span leave the prompt unmarked. */
+export function markPrompt(prompt: string, segments: readonly GapSegment[]): PromptPart[] {
+  const marks: Array<{ start: number; end: number; gap: number }> = [];
+  segments.filter((segment) => segment.gap).forEach((segment, gap) => {
+    const range = segment.gap?.english ? findEnglish(prompt, segment.gap.english) : null;
+    if (range) marks.push({ start: range[0], end: range[1], gap });
+  });
+  marks.sort((a, b) => a.start - b.start);
+  const parts: PromptPart[] = [];
+  let cursor = 0;
+  for (const mark of marks) {
+    if (mark.start < cursor) continue;
+    if (mark.start > cursor) parts.push({ text: prompt.slice(cursor, mark.start) });
+    parts.push({ text: prompt.slice(mark.start, mark.end), gap: mark.gap });
+    cursor = mark.end;
+  }
+  if (cursor < prompt.length) parts.push({ text: prompt.slice(cursor) });
+  return parts;
 }
 
 export interface Piece {
@@ -128,19 +203,19 @@ function unglossedText(japanese: string, start: number, end: number, spans: read
 }
 
 /** The highest rung this sentence can start at: 5 when it can be built in pieces, 4 when it has a gap to fill, else 2. */
-export function topRungFor(japanese: string, hints: readonly ProductionHint[]): Rung {
+export function topRungFor(japanese: string, hints: readonly ProductionHint[], prompt?: string): Rung {
   if (planPieces(japanese, hints)) return 5;
-  if (planGaps(japanese, hints, 4)) return 4;
+  if (planGaps(japanese, hints, 4, prompt)) return 4;
   return 2;
 }
 
 /** The rungs the card offers for a sentence, highest first. */
-export function availableRungs(japanese: string, hints: readonly ProductionHint[]): Rung[] {
-  const top = topRungFor(japanese, hints);
+export function availableRungs(japanese: string, hints: readonly ProductionHint[], prompt?: string): Rung[] {
+  const top = topRungFor(japanese, hints, prompt);
   return ([5, 4, 3, 2, 1, 0] as Rung[]).filter((rung) => rung <= top);
 }
 
 /** A rung the sentence cannot show (no key words to blank, too short to build) falls to the highest one it can. */
-export function clampRung(rung: Rung, japanese: string, hints: readonly ProductionHint[]): Rung {
-  return Math.min(rung, topRungFor(japanese, hints)) as Rung;
+export function clampRung(rung: Rung, japanese: string, hints: readonly ProductionHint[], prompt?: string): Rung {
+  return Math.min(rung, topRungFor(japanese, hints, prompt)) as Rung;
 }

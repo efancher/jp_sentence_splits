@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { availableRungs, clampRung, locateHints, planGaps, planPieces, topRungFor } from '../src/lib/productionScaffold';
+import { availableRungs, clampRung, locateHints, markPrompt, planGaps, planPieces, topRungFor } from '../src/lib/productionScaffold';
 
 const short = '朝ご飯を食べました。';
 const shortHints = [{ japanese: '朝ご飯', meaning: 'breakfast' }, { japanese: '食べ', meaning: 'eat' }];
@@ -33,7 +33,8 @@ describe('planGaps', () => {
     const segments = planGaps(long, longHints, 3)!;
     expect(segments.map((segment) => segment.text).join('')).toBe(long);
     const gaps = segments.filter((segment) => segment.gap).map((segment) => segment.text);
-    expect(gaps).toEqual(['友達', 'レストラン', '食べ']);
+    // A noun-like word is blanked with the particle that follows it.
+    expect(gaps).toEqual(['友達と', 'レストランで', '食べ']);
   });
 
   it('returns null when no hint can be located', () => {
@@ -85,5 +86,43 @@ describe('planPieces cues', () => {
     expect(pieces[0]!.text).toBe('ケーキは、日本では');
     expect(pieces[0]!.cue).toContain('日本では');
     expect(pieces[1]!.cue).not.toContain('plus');
+  });
+});
+
+describe('English cloze', () => {
+  const prompt = 'I ate breakfast alone this morning.';
+  const hints = [
+    { japanese: '朝ご飯', meaning: 'breakfast', english: 'breakfast' },
+    { japanese: '一人で', meaning: 'alone', english: 'alone' },
+    { japanese: '食べた', meaning: 'ate', english: 'ate' },
+  ];
+  const sentence = '一人で朝ご飯を食べた。';
+
+  it('blanks a noun together with its following particle', () => {
+    const segments = planGaps(sentence, [hints[0]!, hints[1]!], 4, prompt)!;
+    expect(segments.map((s) => s.text).join('')).toBe(sentence);
+    const gap = segments.find((s) => s.gap)!;
+    expect(gap.text).toBe('朝ご飯を');
+    expect(gap.gap).toMatchObject({ english: 'breakfast', particle: true });
+  });
+
+  it('leaves verbs without a particle and marks the English words', () => {
+    const segments = planGaps('朝ご飯を食べた。', [hints[0]!, hints[2]!], 4, prompt)!;
+    expect(segments.find((s) => s.gap)!.text).toBe('食べた');
+    const parts = markPrompt(prompt, segments);
+    expect(parts.map((p) => p.text).join('')).toBe(prompt);
+    expect(parts.find((p) => p.gap !== undefined)).toEqual({ text: 'ate', gap: 0 });
+  });
+
+  it('does not run a particle into the next hint', () => {
+    const next = [{ japanese: '朝', meaning: 'morning' }, { japanese: 'ご飯', meaning: 'rice' }];
+    const segments = planGaps('朝ご飯', next, 3)!;
+    expect(segments.map((s) => s.text).join('')).toBe('朝ご飯');
+  });
+
+  it('falls back to unmarked blanks for prep without English spans', () => {
+    const segments = planGaps(short, shortHints, 4, prompt)!;
+    expect(segments.find((s) => s.gap)!.gap!.english).toBeUndefined();
+    expect(markPrompt(prompt, segments)).toEqual([{ text: prompt }]);
   });
 });

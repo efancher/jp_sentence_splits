@@ -7,6 +7,8 @@ export interface ProductionHint {
   japanese: string;
   /** What this piece means in English, short. */
   meaning: string;
+  /** The exact words of the English prompt this piece covers (when the prep named them), so a cloze can mark them. */
+  english?: string;
 }
 
 /** The one thing a variation changes about the sentence; everything else stays the same. */
@@ -52,7 +54,8 @@ export const PRODUCTION_INSTRUCTION_LINES: string[] = [
   'never invent a relationship.',
   'Then list HINT lines, in sentence order, covering the WHOLE sentence: one per content word (nouns, verbs, adjectives,',
   'adverbs, names, numbers and counters) and one per grammar construction, written "HINT: <exact text from the sentence> |',
-  '<short English meaning>". Include basic words too (私, 日本, 人, 食べる): a learner writing the sentence from scratch',
+  '<short English meaning> | <the exact words from your PROMPT that this piece covers>". The last field is copied letter for',
+  'letter from the PROMPT (e.g. "breakfast", "this morning"); leave it out when the PROMPT has no matching words. Include basic words too (私, 日本, 人, 食べる): a learner writing the sentence from scratch',
   'needs a cue for every part, and a word left without a hint is something the learner must guess with no cue at all.',
   'Copy the text EXACTLY from the sentence, as it appears there (inflected, not the dictionary form), and never let two hints',
   'overlap. Attach a particle or ending to its word only when it is part of the construction being glossed (e.g. "ときは",',
@@ -70,9 +73,9 @@ export const PRODUCTION_INSTRUCTION_LINES: string[] = [
   'LISTENER: another friend',
   'REGISTER: casual',
   'SETTING: unknown',
-  'HINT: 朝ご飯 | breakfast',
-  'HINT: 一人で | alone',
-  'HINT: 食べた | ate (plain past)',
+  'HINT: 朝ご飯 | breakfast | breakfast',
+  'HINT: 一人で | alone | alone',
+  'HINT: 食べた | ate (plain past) | ate',
   'VARIATION: politeness | I ate breakfast alone this morning (polite). | 今朝、一人で朝ご飯を食べました。',
 ];
 
@@ -101,7 +104,7 @@ function clean(value: string | undefined): string | undefined {
 
 function parseSection(japanese: string, lines: string[]): ProductionPrep | null {
   const fields = new Map<string, string>();
-  const hints: ProductionHint[] = [];
+  const rawHints: ProductionHint[] = [];
   const variations: ProductionVariation[] = [];
   for (const raw of lines) {
     const match = FIELD_RE.exec(raw.trim());
@@ -111,9 +114,13 @@ function parseSection(japanese: string, lines: string[]): ProductionPrep | null 
     if (key === 'HINT') {
       const [piece, ...rest] = value.split(/\s*[|｜]\s*/);
       const text = piece?.trim() ?? '';
-      const meaning = rest.join(' | ').trim();
+      // A third field, when present, is the English span of the prompt this piece covers.
+      const english = rest.length >= 2 ? rest[rest.length - 1]!.trim() : '';
+      const meaning = (rest.length >= 2 ? rest.slice(0, -1) : rest).join(' | ').trim();
       // A hint whose text is not in the sentence would reveal something the learner cannot use: drop it.
-      if (text && meaning && hints.length < MAX_HINTS && japanese.includes(text) && !hints.some((h) => h.japanese === text)) hints.push({ japanese: text, meaning });
+      if (text && meaning && rawHints.length < MAX_HINTS && japanese.includes(text) && !rawHints.some((h) => h.japanese === text)) {
+        rawHints.push({ japanese: text, meaning, ...(english ? { english } : {}) });
+      }
     } else if (key === 'VARIATION') {
       const [dimension, text, answer] = value.split(/\s*[|｜]\s*/).map((part) => part.trim());
       const known = VARIATION_DIMENSIONS.find((d) => d === dimension?.toLowerCase());
@@ -128,6 +135,11 @@ function parseSection(japanese: string, lines: string[]): ProductionPrep | null 
   const prompt = fields.get('PROMPT')?.trim() ?? '';
   // An English prompt that contains Japanese would give the answer away.
   if (!prompt || HAS_JAPANESE.test(prompt)) return null;
+  // An English span must be words of the prompt itself, or the highlight would point at nothing.
+  const lowerPrompt = prompt.toLowerCase();
+  const hints = rawHints.map(({ english, ...hint }) =>
+    english && !HAS_JAPANESE.test(english) && lowerPrompt.includes(english.toLowerCase()) ? { ...hint, english } : hint,
+  );
   hints.sort((a, b) => japanese.indexOf(a.japanese) - japanese.indexOf(b.japanese));
   return {
     prompt,

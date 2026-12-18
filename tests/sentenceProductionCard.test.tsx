@@ -188,6 +188,20 @@ describe('SentenceProductionCard scaffold rungs', () => {
     expect(onEvent.mock.calls[0]![0].production.scaffoldShown).toBeUndefined();
   });
 
+  it('marks the blank in the English prompt and blanks a noun with its particle', async () => {
+    const user = userEvent.setup();
+    const english = { ...prep, hints: [{ japanese: '朝ご飯', meaning: 'breakfast', english: 'breakfast' }] };
+    const { onEvent } = renderCard({ prep: { ...english, prompt: 'I ate breakfast alone.' }, startRung: 4 });
+    expect(screen.getByLabelText('Blank 1: breakfast').tagName).toBe('MARK');
+    const gap = screen.getByLabelText(/Gap 1: breakfast \(with its particle\)/);
+    await user.type(gap, '朝ご飯を');
+    await user.click(screen.getByRole('button', { name: 'Check the gaps' }));
+    expect(screen.getByText('All filled in.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /rate it/i }));
+    await user.click(screen.getByRole('button', { name: 'Easy' }));
+    expect(onEvent.mock.calls[0]![0].production).toMatchObject({ startRung: 4 });
+  });
+
   it('counts gaps whose answers were shown', async () => {
     const user = userEvent.setup();
     const { onEvent } = renderCard({ startRung: 4 });

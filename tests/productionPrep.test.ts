@@ -79,3 +79,15 @@ describe('parseProductionReply', () => {
     expect(buildProductionPrompt([{ japanese: '行く。', translation: 'I go.' }])).toContain('Sentence 1: 行く。 || I go.');
   });
 });
+
+describe('hint English spans', () => {
+  it('keeps a third field only when it is words of the prompt', () => {
+    const reply = ['=== Sentence 1 ===', 'PROMPT: I ate breakfast.', 'HINT: 朝ご飯 | breakfast | Breakfast', 'HINT: 食べた | ate | 食べた', 'HINT: 私 | I | lunch'].join('\n');
+    const [prep] = parseProductionReply(reply, [{ japanese: '私は朝ご飯を食べた' }]);
+    expect(prep!.hints).toEqual([
+      { japanese: '私', meaning: 'I' },
+      { japanese: '朝ご飯', meaning: 'breakfast', english: 'Breakfast' },
+      { japanese: '食べた', meaning: 'ate' },
+    ]);
+  });
+});

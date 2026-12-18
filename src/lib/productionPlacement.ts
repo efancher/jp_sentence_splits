@@ -32,8 +32,8 @@ export const FIRST_SCAFFOLD_RUNG: Rung = 3;
 
 export const RUNG_LABELS: Record<Rung, string> = {
   5: 'Build it piece by piece',
-  4: 'Fill in one gap',
-  3: 'Fill in the gaps',
+  4: 'Fill in one blank',
+  3: 'Fill in the blanks',
   2: 'Words and grammar shown',
   1: 'Words shown',
   0: 'Blank',

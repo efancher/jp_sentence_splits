@@ -57,8 +57,8 @@ export function GapFill({
             <input
               key={position}
               lang="ja"
-              aria-label={`Gap ${index + 1}: ${segment.gap.meaning}`}
-              placeholder={segment.gap.meaning}
+              aria-label={`Gap ${index + 1}: ${segment.gap.meaning}${segment.gap.particle ? ' (with its particle)' : ''}`}
+              placeholder={segment.gap.particle ? `${segment.gap.meaning} + particle` : segment.gap.meaning}
               size={Math.max(6, segment.text.length * 2)}
               value={typed[index] ?? ''}
               aria-invalid={status[index] === 'wrong' || undefined}

@@ -299,7 +299,7 @@ feedback only; the learner self-rates Easy / Struggled / Needed help, logged as
 a `production_attempt` sentence learning event (judge verdict, telemetry, hints
 opened, disagreement, `startRung`). No Review/FSRS effect. The card opens at a
 placement rung from `productionPlacement.ts` (5 build piece by piece, 4 fill one
-gap, 3 fill several gaps, 2 words + grammar shown, 1 words, 0 blank; two
+blank (English-marked cloze, noun + particle blanked together), 3 fill several blanks, 2 words + grammar shown, 1 words, 0 blank; two
 consecutive easy attempts drop every rung; piece-stage events are ignored by placement; learner can
 override with "Starting support"). Rungs 3-5 come from the prep's hints located
 in the sentence (`productionScaffold.ts`): gaps are cued by meaning and checked

@@ -323,7 +323,7 @@ export function SentenceWalkthrough({
           productionPrep.hints,
           practiceCandidates ?? [],
         )}
-        startRung={placementFromAttempts(productionEvents, topRungFor(sentence.japanese, productionPrep.hints)).rung}
+        startRung={placementFromAttempts(productionEvents, topRungFor(sentence.japanese, productionPrep.hints, productionPrep.prompt)).rung}
         onEvent={emit}
         onClose={() => setProducing(false)}
       />

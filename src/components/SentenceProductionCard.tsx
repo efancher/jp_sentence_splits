@@ -20,7 +20,7 @@ import type { CombinedJudgement, JudgeVerdict } from '../lib/productionJudge';
 import { RUNG_LABELS, rungLadder, type Rung } from '../lib/productionPlacement';
 import type { ProductionPrep, ProductionVariation } from '../lib/productionPrep';
 import type { DrillPiece } from '../lib/piecePractice';
-import { availableRungs, clampRung, planGaps, planPieces } from '../lib/productionScaffold';
+import { availableRungs, clampRung, markPrompt, planGaps, planPieces } from '../lib/productionScaffold';
 
 import { GapFill, PieceBuild, PieceDrill } from './ProductionScaffoldPanels';
 
@@ -164,12 +164,14 @@ function ProductionCardBody({
     () => ({ vocabTotal: prep.hints.length, grammarMax: (grammar.length === 0 ? 0 : grammar.some((p) => p.template) ? 2 : 1) as 0 | 1 | 2 }),
     [prep.hints.length, grammar],
   );
-  const offeredRungs = useMemo(() => (variation ? ([0] as Rung[]) : availableRungs(sentence.japanese, prep.hints)), [variation, sentence.japanese, prep.hints]);
-  const initialRung = variation ? startRung : clampRung(startRung, sentence.japanese, prep.hints);
+  const offeredRungs = useMemo(() => (variation ? ([0] as Rung[]) : availableRungs(sentence.japanese, prep.hints, prep.prompt)), [variation, sentence.japanese, prep.hints, prep.prompt]);
+  const initialRung = variation ? startRung : clampRung(startRung, sentence.japanese, prep.hints, prep.prompt);
   const [rung, setRung] = useState<Rung>(initialRung);
   const [ladder, setLadder] = useState<HintLadder>(() => rungLadder(initialRung, limits));
   // Scaffolded rungs: gaps to fill (3, 4) or the sentence built piece by piece (5), then the usual writing box.
-  const gapSegments = useMemo(() => (rung === 3 || rung === 4 ? planGaps(sentence.japanese, prep.hints, rung) : null), [rung, sentence.japanese, prep.hints]);
+  const gapSegments = useMemo(() => (rung === 3 || rung === 4 ? planGaps(sentence.japanese, prep.hints, rung, prep.prompt) : null), [rung, sentence.japanese, prep.hints, prep.prompt]);
+  const promptParts = useMemo(() => (gapSegments ? markPrompt(prep.prompt, gapSegments) : null), [gapSegments, prep.prompt]);
+  const markedCount = promptParts ? promptParts.filter((part) => part.gap !== undefined).length : 0;
   const pieces = useMemo(() => (rung === 5 ? planPieces(sentence.japanese, prep.hints) : null), [rung, sentence.japanese, prep.hints]);
   const [gapAnswer, setGapAnswer] = useState('');
   const [scaffoldShown, setScaffoldShown] = useState(0);
@@ -256,7 +258,24 @@ function ProductionCardBody({
         <button type="button" onClick={onClose}>{variation ? 'Back to the first sentence' : 'Back to the walkthrough'}</button>
       </div>
       <div className="stack" style={{ gap: '0.15rem' }}>
-        <div lang="en"><strong>{prep.prompt}</strong></div>
+        <div lang="en">
+          {promptParts && markedCount > 0 ? (
+            <strong>
+              {promptParts.map((part, index) =>
+                part.gap === undefined ? (
+                  <span key={index}>{part.text}</span>
+                ) : (
+                  <mark key={index} aria-label={`Blank ${part.gap + 1}: ${part.text}`}>
+                    {part.text}
+                    {markedCount > 1 ? <sup>{part.gap + 1}</sup> : null}
+                  </mark>
+                ),
+              )}
+            </strong>
+          ) : (
+            <strong>{prep.prompt}</strong>
+          )}
+        </div>
         {contextText ? <div className="muted" aria-label="Context">{contextText}</div> : null}
       </div>
 
