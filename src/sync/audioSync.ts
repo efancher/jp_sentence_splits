@@ -440,7 +440,11 @@ export async function filterLocalAudioInChunks(keep: (row: SentenceAudio) => boo
   return kept;
 }
 
-const CYCLE_HYDRATE_FULL_SCAN_MS = 24 * 60 * 60_000;
+/** The safety-net full scan: the noted-stub list below is what normally finds clips to download. */
+const CYCLE_HYDRATE_FULL_SCAN_MS = 7 * 24 * 60 * 60_000;
+const HYDRATE_NOTED_KEY = 'audioHydrate:stubIds';
+/** More noted stubs than this (a cleared cache, a big import) is cheaper to find with one full scan. */
+const HYDRATE_NOTED_CAP = 500;
 /** First cycle-triggered scan waits this long after launch so it doesn't contend with the first screens. */
 const CYCLE_HYDRATE_STARTUP_DELAY_MS = 20_000;
 const HYDRATE_PENDING_KEY = 'audioHydrate:pending';
@@ -465,9 +469,40 @@ function writeStorage(key: string, value: string | null): void {
   }
 }
 
-/** A pull just stored metadata-only clip rows, so the next cycle-end scan has something to download. */
+/** Force the next cycle-end hydrate to do a full (chunked) scan instead of only the noted stubs. */
 export function markAudioHydrationPending(): void {
   writeStorage(HYDRATE_PENDING_KEY, '1');
+}
+
+function readNotedStubs(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(readStorage(HYDRATE_NOTED_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Sync just stored a metadata-only (or blanked, stale) clip row for `id`. Remembering the id lets the cycle-end
+ * hydrate fetch exactly those rows instead of reading every clip Blob to find them. Persisted so a reload
+ * doesn't lose it; past the cap it falls back to flagging a full scan.
+ */
+export function noteAudioStub(id: string): void {
+  const noted = readNotedStubs();
+  if (noted.includes(id)) return;
+  if (noted.length >= HYDRATE_NOTED_CAP) {
+    markAudioHydrationPending();
+    return;
+  }
+  writeStorage(HYDRATE_NOTED_KEY, JSON.stringify([...noted, id]));
+}
+
+function forgetNotedStubs(ids: readonly string[]): void {
+  if (ids.length === 0) return;
+  const drop = new Set(ids);
+  const rest = readNotedStubs().filter((id) => !drop.has(id));
+  writeStorage(HYDRATE_NOTED_KEY, rest.length > 0 ? JSON.stringify(rest) : null);
 }
 
 /**
@@ -484,11 +519,23 @@ export async function hydrateReferenceAudioAfterCycle(): Promise<number> {
   if (now - moduleLoadedAt < CYCLE_HYDRATE_STARTUP_DELAY_MS) return 0;
   const pending = readStorage(HYDRATE_PENDING_KEY) === '1';
   const lastClean = Number(readStorage(HYDRATE_LAST_CLEAN_KEY) ?? 0);
-  if (!pending && now - lastClean < CYCLE_HYDRATE_FULL_SCAN_MS) return 0;
-  return hydrateMissingReferenceAudio();
+  if (pending || now - lastClean >= CYCLE_HYDRATE_FULL_SCAN_MS) return hydrateMissingReferenceAudio();
+  const noted = readNotedStubs();
+  if (noted.length === 0) return 0;
+  return hydrateNotedReferenceAudio(noted);
 }
 
-async function hydrateOnce(): Promise<number> {
+let notedInFlight: Promise<number> | null = null;
+
+/** Download the blobs for just these noted clip ids (a few bulk reads, no table scan). Single-flight. */
+function hydrateNotedReferenceAudio(ids: string[]): Promise<number> {
+  notedInFlight ??= hydrateOnce(ids).finally(() => {
+    notedInFlight = null;
+  });
+  return notedInFlight;
+}
+
+async function hydrateOnce(onlyIds?: readonly string[]): Promise<number> {
   const meta = await ensureSyncMeta();
   if (!meta.syncReferenceAudio) return 0;
 
@@ -497,11 +544,19 @@ async function hydrateOnce(): Promise<number> {
 
   const db = getDb();
   const scanStart = Date.now();
-  const missing = await filterLocalAudioInChunks((row) => !row.blob || row.blob.size === 0);
+  const isEmpty = (row: SentenceAudio) => !row.blob || row.blob.size === 0;
+  const missing = onlyIds
+    ? (await db.sentenceAudio.bulkGet([...onlyIds])).filter((row): row is SentenceAudio => Boolean(row) && isEmpty(row!))
+    : await filterLocalAudioInChunks(isEmpty);
   syncLog('debug', `Hydrate scan: ${missing.length} missing, ${Date.now() - scanStart}ms`, 'AUDIO_HYDRATE');
   if (missing.length === 0) {
-    writeStorage(HYDRATE_PENDING_KEY, null);
-    writeStorage(HYDRATE_LAST_CLEAN_KEY, String(Date.now()));
+    // Noted rows that already have audio (or were deleted) are done. Only a full scan proves the table clean.
+    if (onlyIds) forgetNotedStubs(onlyIds);
+    else {
+      writeStorage(HYDRATE_PENDING_KEY, null);
+      writeStorage(HYDRATE_LAST_CLEAN_KEY, String(Date.now()));
+      writeStorage(HYDRATE_NOTED_KEY, null);
+    }
     return 0;
   }
 
@@ -521,6 +576,7 @@ async function hydrateOnce(): Promise<number> {
 
   syncLog('info', `Hydrating ${missing.length} reference-audio blob(s)`, 'AUDIO_HYDRATE');
   let healed = 0;
+  const healedIds: string[] = [];
   let attempted = 0;
   let next = 0;
   async function worker(): Promise<void> {
@@ -538,6 +594,7 @@ async function hydrateOnce(): Promise<number> {
             mimeType: info.mime_type ?? row.mimeType,
           });
           healed += 1;
+          healedIds.push(row.id);
         }
       }
       if (attempted % HYDRATE_LOG_EVERY === 0) {
@@ -548,6 +605,9 @@ async function hydrateOnce(): Promise<number> {
   setAudioProgress(missing.length, 0);
   await Promise.all(Array.from({ length: HYDRATE_CONCURRENCY }, worker));
   setAudioProgress(0, 0);
+  // Rows in `onlyIds` that were already filled are done too; failures stay noted for the next cycle.
+  if (onlyIds) forgetNotedStubs(onlyIds.filter((id) => !missing.some((row) => row.id === id) || healedIds.includes(id)));
+  else forgetNotedStubs(healedIds);
   syncLog('info', `Hydrated ${healed}/${missing.length} reference-audio blob(s)`, 'AUDIO_HYDRATE');
   return healed;
 }

@@ -591,6 +591,14 @@ suites; real-Postgres checks also run on relevant pull requests.
   ~100 ms uncontended. Cycle-end hydration now runs only after a pull stored new
   metadata-only clip rows (`markAudioHydrationPending`, persisted in localStorage) or
   once a day; Settings/resync still always scan.
+- **Audio hydrate by noted id (2026-12-19):** further iPhone reports: the whole-table scan
+  still ran daily and the sync cycle's writes queued the Reader's clip reads. Now the pull
+  notes each blob-less clip id it stores (`noteAudioStub`, localStorage, capped at 500, then
+  a full scan is flagged) and cycle-end hydrate downloads just those by id; the full scan is
+  a weekly safety net and reads blobs in 25-row chunks that yield between requests
+  (`filterLocalAudioInChunks`, also used by the audio push path). The Reader holds new
+  sync cycles while it loads its clips (`holdSyncForForegroundRead`, `SyncProvider` waits
+  up to 8 s). A stub created by a path that doesn't call `noteAudioStub` is found within a week.
 - **Reader strength shading waits for sync (2026-12-13):** iPhone slow-page reports showed
   the five-table `wordStrengths` scan taking 24 s during a sync pull and stalling the
   Reader's own reads (`sentences` 17 s for 21 rows). The scan now waits for sync to go

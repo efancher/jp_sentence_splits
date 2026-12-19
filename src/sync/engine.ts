@@ -57,7 +57,7 @@ import {
 import {
   hydrateMissingReferenceAudio,
   hydrateReferenceAudioAfterCycle,
-  markAudioHydrationPending,
+  noteAudioStub,
 } from './audioSync';
 import { getSupabase } from './supabaseClient';
 import { conflictContentsMatch } from './conflictDiff';
@@ -2055,7 +2055,6 @@ export async function applyRemoteUpsert(
       await db.inbox.put(remoteToInbox(remote));
       break;
     case 'reference_audio': {
-      markAudioHydrationPending();
       // Metadata only — blobs download on demand (hydrateMissingReferenceAudio
       // after the pull, or the play-time self-heal in nativeAudio.ts).
       const meta = remoteToReferenceAudio(remote);
@@ -2090,6 +2089,7 @@ export async function applyRemoteUpsert(
           trimStartMs: meta.trimStartMs,
           trimEndMs: meta.trimEndMs,
         });
+        if (staleBlob) noteAudioStub(meta.id);
         break;
       }
       // No local row yet (audio imported on another device, or a
@@ -2114,6 +2114,7 @@ export async function applyRemoteUpsert(
         blob: new Blob([], { type: meta.mimeType }),
         importedAt: meta.importedAt,
       });
+      noteAudioStub(meta.id);
       break;
     }
     case 'study_items':
