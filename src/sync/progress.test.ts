@@ -9,6 +9,8 @@ import {
   resetSyncProgressForTests,
   setPushPlan,
   setSyncStage,
+  holdSyncForForegroundRead,
+  whenForegroundReadsDone,
   whenSyncIdle,
 } from './progress';
 
@@ -65,5 +67,37 @@ describe('whenSyncIdle', () => {
     const wait = whenSyncIdle(5000);
     await vi.advanceTimersByTimeAsync(5000);
     await expect(wait).resolves.toBeUndefined();
+  });
+});
+
+describe('whenForegroundReadsDone', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('resolves at once with no hold', async () => {
+    await expect(whenForegroundReadsDone(1000)).resolves.toBeUndefined();
+  });
+
+  it('waits for every hold to release, and release is idempotent', async () => {
+    const a = holdSyncForForegroundRead();
+    const b = holdSyncForForegroundRead();
+    let settled = false;
+    void whenForegroundReadsDone(60_000).then(() => { settled = true; });
+    a();
+    a();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    b();
+    await Promise.resolve();
+    expect(settled).toBe(true);
+  });
+
+  it('gives up after the cap so sync is delayed, not starved', async () => {
+    vi.useFakeTimers();
+    const release = holdSyncForForegroundRead();
+    let settled = false;
+    void whenForegroundReadsDone(5000).then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(settled).toBe(true);
+    release();
   });
 });

@@ -12,6 +12,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 
 import { useAuth } from './auth';
 import { runSyncCycle } from './engine';
+import { whenForegroundReadsDone } from './progress';
+
+/** Longest a sync start yields to the Reader's clip reads. */
+const FOREGROUND_READ_WAIT_MS = 8000;
 import { buildDiagnosticsSnapshot, summarizePendingItem } from './logger';
 import { needsMigrationPrompt } from './migration';
 import {
@@ -114,6 +118,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       clearAutoRetry();
       setSyncing(true);
       try {
+        // Let the page's own clip reads finish first (bounded) so the cycle's IndexedDB writes don't queue them.
+        await whenForegroundReadsDone(FOREGROUND_READ_WAIT_MS);
         await runSyncCycle({ throttlePull });
       } finally {
         setSyncing(false);

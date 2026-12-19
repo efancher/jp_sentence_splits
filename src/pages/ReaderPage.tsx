@@ -50,7 +50,7 @@ import { SentenceWalkthrough, walkthroughChunks } from '../components/SentenceWa
 import { glossesFromWords } from '../lib/chunkGlosses';
 import { mergeChapterConstructionDrafts, mergeChapterWalkthroughs } from '../lib/contextWalkthrough';
 import { WordGlossList, type CompareAids } from '../components/TargetLessonCard';
-import { whenSyncIdle } from '../sync/progress';
+import { holdSyncForForegroundRead, whenSyncIdle } from '../sync/progress';
 import { getPiecePracticeCandidates } from '../db/repo/piecePractice';
 import { ensureDefaultBookChapter, getDb, getEpisodeFocus, getSavedWordStatus, getReaderEvidenceLevels, getStrengthKnownExpressions, readRowsByKeys, readSentenceAudioKeys, readSentenceAudioByIds, listSentenceLearningEvents, logGlossDecision, logSentenceLearningEvent, resetSentenceWalkthrough, ensureVocabularyItem, getWordMeaningCheckTarget, getReadingCheckTarget, READER_STRENGTH_CACHE_MS, readSettings, updateSettings, withoutUnseenAiLinks, loadOtherWordContexts, deleteSentenceCascade } from '../db/repository';
 import type { WordContext } from '../lib/wordContexts';
@@ -449,6 +449,7 @@ export function ReaderPage() {
       return;
     }
     const timer = stepTimer('reader.audio');
+    const releaseSyncHold = holdSyncForForegroundRead();
     timer.count('clips', ordered.length);
     void (async () => {
       try {
@@ -473,11 +474,13 @@ export function ReaderPage() {
           await new Promise((resolve) => setTimeout(resolve, 0));
         }
       } finally {
+        releaseSyncHold();
         timer.done();
       }
     })();
     return () => {
       cancelled = true;
+      releaseSyncHold();
     };
   }, [audioKeys, audioRewrites]);
   const audioSentenceIds = useMemo(() => (audioKeys ? new Set(audioKeys.map((key) => key.sentenceId)) : undefined), [audioKeys]);

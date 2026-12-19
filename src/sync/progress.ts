@@ -87,6 +87,39 @@ export function whenSyncIdle(maxWaitMs: number): Promise<void> {
   });
 }
 
+let foregroundHolds = 0;
+const holdListeners = new Set<() => void>();
+
+/**
+ * Ask sync not to START a cycle while the page does a latency-sensitive IndexedDB read (the Reader's clip
+ * Blobs). A cycle already running is not interrupted; `whenForegroundReadsDone` bounds how long a start waits,
+ * so sync is delayed, never starved. Returns a release function (idempotent).
+ */
+export function holdSyncForForegroundRead(): () => void {
+  foregroundHolds += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    foregroundHolds -= 1;
+    if (foregroundHolds === 0) for (const listener of [...holdListeners]) listener();
+  };
+}
+
+/** Resolves once no foreground read holds sync (immediately when none), or after `maxWaitMs` regardless. */
+export function whenForegroundReadsDone(maxWaitMs: number): Promise<void> {
+  if (foregroundHolds === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      holdListeners.delete(done);
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(done, maxWaitMs);
+    holdListeners.add(done);
+  });
+}
+
 export function beginSyncCycle(now = Date.now()): void {
   commit({
     ...initial(),
