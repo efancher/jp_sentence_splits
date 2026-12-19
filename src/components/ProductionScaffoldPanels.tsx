@@ -208,7 +208,7 @@ export function PieceDrill({
       {blankedJapanese ? (
         <div className="jp jp-lg" lang="ja" aria-label="Sentence with the piece blanked">
           {blankedJapanese.before}
-          <mark>{result === 'shown' || result === 'wrong' ? piece.text : '＿＿＿'}</mark>
+          <mark>{result ? piece.text : '＿＿＿'}</mark>
           {blankedJapanese.after}
         </div>
       ) : null}
@@ -235,7 +235,7 @@ export function PieceDrill({
       </div>
       {result === 'right' ? <div role="status">Matches the model.</div> : null}
       {result === 'wrong' ? <div className="muted" role="status">Not the model&rsquo;s wording. A different valid answer is fine, so judge for yourself.</div> : null}
-      {result === 'shown' || result === 'wrong' ? <div className="jp jp-lg" lang="ja" aria-label="Model piece">{piece.text}</div> : null}
+      {result ? <div className="jp jp-lg" lang="ja" aria-label="Model piece">{piece.text}</div> : null}
       {result ? (
         <div className="row" style={{ gap: '0.5rem' }}>
           <button type="button" onClick={() => mark(true)}>Got it</button>
