@@ -169,6 +169,17 @@ describe('sentencesDueForWriteCheck', () => {
     const [helped] = sentencesDueForWriteCheck([walked('s', 9), attempt('s', 3, 'needed_help')], ids('s'), now);
     expect(writeCheckReason(helped!)).toMatch(/needed help/i);
   });
+
+  it('backs off when only the pieces were revisited since a whole attempt, and drops front priority', () => {
+    const pieces = (n: number) => attempt('s', n, 'close', detail({ stage: 'pieces', pieceMarks: [{ text: 'A', known: false }] }));
+    const helped = attempt('s', 9, 'needed_help');
+    // One piece session: still the 1-day gap, but no longer pinned to the front.
+    expect(sentencesDueForWriteCheck([walked('s', 12), helped, pieces(1)], ids('s'), now)[0]).toMatchObject({ neededHelpLast: false });
+    // Three piece days (the latest yesterday): wait 4 days, so not due.
+    expect(sentencesDueForWriteCheck([walked('s', 12), helped, pieces(3), pieces(2), pieces(1)], ids('s'), now)).toEqual([]);
+    // Two piece days, latest 2 days ago: gap is 2, so due again.
+    expect(sentencesDueForWriteCheck([walked('s', 12), helped, pieces(3), pieces(2)], ids('s'), now)).toHaveLength(1);
+  });
 });
 
 describe('placementFromAttempts scaffold rungs', () => {

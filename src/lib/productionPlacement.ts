@@ -95,6 +95,9 @@ export function placementFromAttempts(attempts: readonly AttemptEvent[], topRung
 /** Days to wait after the latest contact, by consecutive attempts on separate days that did not need help. */
 export const WRITE_CHECK_GAP_DAYS = [1, 2, 4, 8, 16, 32];
 
+/** Ceiling for the piece-session back-off. */
+export const WRITE_CHECK_MAX_GAP_DAYS = 32;
+
 export interface WriteCheckDue {
   sentenceId: string;
   overdueDays: number;
@@ -151,13 +154,21 @@ export function sentencesDueForWriteCheck(
       }
     }
     const daysSinceContact = daysBetween(sorted[sorted.length - 1]!.timestamp, now);
-    const gap = attempts.length === 0 ? 1 : WRITE_CHECK_GAP_DAYS[Math.min(streak, WRITE_CHECK_GAP_DAYS.length - 1)]!;
+    // Piece-only sessions since the last whole-sentence write: coming back to the pieces without writing the sentence
+    // should not keep it due every day, so each further such day doubles the wait.
+    const lastAttemptAt = attempts[attempts.length - 1]?.timestamp ?? '';
+    const pieceDays = new Set(
+      sorted.filter((event) => event.production?.stage === 'pieces' && event.timestamp > lastAttemptAt).map((event) => dayKey(event.timestamp)),
+    ).size;
+    const baseGap = attempts.length === 0 ? 1 : WRITE_CHECK_GAP_DAYS[Math.min(streak, WRITE_CHECK_GAP_DAYS.length - 1)]!;
+    const gap = Math.min(baseGap * 2 ** Math.max(0, pieceDays - 1), WRITE_CHECK_MAX_GAP_DAYS);
     if (daysSinceContact < gap) continue;
     due.push({
       sentenceId,
       overdueDays: daysSinceContact - gap,
       daysSinceContact,
-      neededHelpLast: attempts.length > 0 && attempts[attempts.length - 1]!.outcome === 'needed_help',
+      // No front-of-queue priority once the pieces have been revisited since: the retry already happened.
+      neededHelpLast: attempts.length > 0 && attempts[attempts.length - 1]!.outcome === 'needed_help' && pieceDays === 0,
       neverAttempted: attempts.length === 0 && !sorted.some((event) => event.production?.stage === 'pieces'),
       rung: placementFromAttempts(attempts).rung,
     });
