@@ -6,6 +6,7 @@ import type { SentenceAudio } from '../src/domain/types';
 import {
   clearDownloadedAudioCache,
   downloadReferenceAudio,
+  filterLocalAudioInChunks,
   hydrateMissingReferenceAudio,
   pushMissingReferenceAudio,
   repairSentenceAudio,
@@ -312,5 +313,14 @@ describe('clearDownloadedAudioCache', () => {
     await getDb().sentenceAudio.bulkPut([clip('z1'), clip('z2')]);
     expect(await clearDownloadedAudioCache()).toBe(2);
     expect(await getDb().sentenceAudio.count()).toBe(0);
+  });
+});
+
+describe('filterLocalAudioInChunks', () => {
+  it('returns only the matching rows across several chunks', async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => clip(`c${String(i).padStart(2, '0')}`, i % 3 === 0 ? 0 : 3));
+    await getDb().sentenceAudio.bulkPut(rows);
+    const stubs = await filterLocalAudioInChunks((row) => row.blob.size === 0);
+    expect(stubs.map((row) => row.id)).toEqual(rows.filter((_, i) => i % 3 === 0).map((row) => row.id));
   });
 });

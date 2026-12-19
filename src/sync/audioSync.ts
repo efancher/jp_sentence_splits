@@ -3,7 +3,7 @@ import { ensureSyncMeta, getRecordMeta, putRecordMeta } from './queue';
 import { getSupabase } from './supabaseClient';
 import { getAudioObject, putAudioObject } from './audioStorage';
 import { syncLog } from './logger';
-import { setAudioProgress } from './progress';
+import { setAudioProgress, whenForegroundReadsDone } from './progress';
 import { trackLocalMutation } from './track';
 import { remoteToReferenceAudio, sentenceAudioToReferenceMeta } from './mappers';
 import type { SentenceAudio } from '../domain/types';
@@ -213,7 +213,7 @@ export async function pushMissingReferenceAudio(): Promise<{ uploaded: number; f
 
   const db = getDb();
   const [localAudio, remoteRows] = await Promise.all([
-    db.sentenceAudio.toArray(),
+    filterLocalAudioInChunks((audio) => audio.blob.size > 0),
     fetchReferenceAudioRows(supabase, userId, 'id'),
   ]);
   if (remoteRows.error) {
@@ -223,7 +223,7 @@ export async function pushMissingReferenceAudio(): Promise<{ uploaded: number; f
   const remoteIds = new Set((remoteRows.data ?? []).map((row) => String(row.id)));
   // A blob-less stub from resyncReferenceAudio/the sync engine has nothing
   // to push — only a locally-recorded clip with real audio is a candidate.
-  const missing = localAudio.filter((audio) => !remoteIds.has(audio.id) && audio.blob.size > 0);
+  const missing = localAudio.filter((audio) => !remoteIds.has(audio.id));
   if (missing.length === 0) return { uploaded: 0, failed: 0 };
 
   const memberships = await db.bookSentences
@@ -419,6 +419,27 @@ export function hydrateMissingReferenceAudio(): Promise<number> {
 }
 
 /** With no new clip rows, still re-check this often in case a blob was lost locally. */
+const AUDIO_SCAN_CHUNK = 25;
+
+/**
+ * The clip rows satisfying `keep`, read a few Blobs at a time. A whole-table `toArray()` pulled every clip's
+ * audio into memory in one IndexedDB request (21 s on a phone, with the Reader's own clip reads queued behind
+ * it); here only the matching rows are retained, other requests can interleave between chunks, and the scan
+ * pauses (bounded) while the Reader loads its own clips.
+ */
+export async function filterLocalAudioInChunks(keep: (row: SentenceAudio) => boolean): Promise<SentenceAudio[]> {
+  const db = getDb();
+  const ids = (await db.sentenceAudio.orderBy('id').primaryKeys()) as string[];
+  const kept: SentenceAudio[] = [];
+  for (let at = 0; at < ids.length; at += AUDIO_SCAN_CHUNK) {
+    await whenForegroundReadsDone(3000);
+    const rows = await db.sentenceAudio.bulkGet(ids.slice(at, at + AUDIO_SCAN_CHUNK));
+    for (const row of rows) if (row && keep(row)) kept.push(row);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return kept;
+}
+
 const CYCLE_HYDRATE_FULL_SCAN_MS = 24 * 60 * 60_000;
 /** First cycle-triggered scan waits this long after launch so it doesn't contend with the first screens. */
 const CYCLE_HYDRATE_STARTUP_DELAY_MS = 20_000;
@@ -476,9 +497,7 @@ async function hydrateOnce(): Promise<number> {
 
   const db = getDb();
   const scanStart = Date.now();
-  const missing = (await db.sentenceAudio.toArray()).filter(
-    (row) => !row.blob || row.blob.size === 0,
-  );
+  const missing = await filterLocalAudioInChunks((row) => !row.blob || row.blob.size === 0);
   syncLog('debug', `Hydrate scan: ${missing.length} missing, ${Date.now() - scanStart}ms`, 'AUDIO_HYDRATE');
   if (missing.length === 0) {
     writeStorage(HYDRATE_PENDING_KEY, null);

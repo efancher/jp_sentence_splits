@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe('end-of-cycle audio hydration', () => {
   it('scans the blob table only when a pull stored new clip rows or a day has passed', async () => {
-    const scan = vi.spyOn(getDb().sentenceAudio, 'toArray');
+    const scan = vi.spyOn(getDb().sentenceAudio.orderBy('id').constructor.prototype, 'primaryKeys');
 
     await hydrateReferenceAudioAfterCycle(); // never scanned: runs once
     expect(scan).toHaveBeenCalledTimes(1);
