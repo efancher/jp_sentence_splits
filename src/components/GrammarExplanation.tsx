@@ -1,4 +1,7 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
+
+import { getDb } from '../db/repository';
 
 import {
   explanationSenses,
@@ -22,6 +25,9 @@ export function GrammarExplanation({ pattern, defaultOpen = false }: { pattern: 
   const [open, setOpen] = useState(defaultOpen);
   const [loaded, setLoaded] = useState<Loaded | 'loading' | 'failed' | undefined>();
   const [started, setStarted] = useState(false);
+  // The pattern's own saved text (shortMeaning / explanation / notes), shown when no curated entry matches.
+  const own = useLiveQuery(() => getDb().grammarPatterns.get(pattern.id), [pattern.id]);
+  const ownText = [own?.shortMeaning, own?.explanation, own?.structuralNotes].filter(Boolean);
 
   function load() {
     if (started) return;
@@ -60,7 +66,19 @@ export function GrammarExplanation({ pattern, defaultOpen = false }: { pattern: 
         {loaded === 'loading' ? <span className="muted">Loading…</span> : null}
         {loaded === 'failed' ? <span className="muted">Couldn't load the built-in explanation.</span> : null}
         {typeof loaded === 'object' && loaded.senses.length === 0 ? (
-          <span className="muted">No built-in explanation for this pattern; try the links below.</span>
+          ownText.length > 0 ? (
+            <div className="stack" style={{ gap: '0.1rem' }}>
+              {own?.structuralTemplate ? <div className="muted jp">{own.structuralTemplate}</div> : null}
+              {ownText.map((text) => (
+                <div key={text}>{text}</div>
+              ))}
+              <span className="muted" style={{ fontSize: '0.75rem' }}>
+                Your saved notes for this pattern (not in the built-in list).
+              </span>
+            </div>
+          ) : (
+            <span className="muted">No built-in explanation for this pattern; try the links below.</span>
+          )
         ) : null}
         {typeof loaded === 'object'
           ? loaded.senses.map((sense) => (
