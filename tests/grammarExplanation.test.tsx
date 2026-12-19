@@ -13,7 +13,7 @@ describe('GrammarExplanation', () => {
     await waitFor(() => expect(screen.getByText(/OpenJLPT/)).toBeTruthy());
     expect(screen.getAllByText(/〜てもいい/).length).toBeGreaterThan(0);
     const imabi = screen.getByRole('link', { name: /Imabi/ });
-    expect(imabi.getAttribute('href')).toBe(`https://imabi.org/?s=${encodeURIComponent('てもいい')}`);
+    expect(imabi.getAttribute('href')).toBe(`https://www.google.com/search?q=${encodeURIComponent('site:imabi.org てもいい grammar')}`);
     expect(imabi.getAttribute('target')).toBe('_blank');
   });
 

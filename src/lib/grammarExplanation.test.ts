@@ -55,6 +55,6 @@ describe('externalGrammarLinks', () => {
     expect(grammarSearchTerm('〜ても / でも')).toBe('ても');
     const links = externalGrammarLinks('〜てもいい');
     expect(links.map((link) => link.label)).toEqual(['JLPT Sensei', 'Imabi', 'Tae Kim']);
-    expect(links[0]!.url).toBe(`https://jlptsensei.com/?s=${encodeURIComponent('てもいい')}`);
+    expect(links[0]!.url).toBe(`https://www.google.com/search?q=${encodeURIComponent('site:jlptsensei.com てもいい grammar')}`);
   });
 });

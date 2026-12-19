@@ -48,12 +48,17 @@ export interface ExternalGrammarLink {
   url: string;
 }
 
-/** Search pages (not deep links: these sites have no stable per-pattern ids) of free grammar references. */
+/**
+ * Site-restricted web searches of free grammar references. The sites' own search boxes are unreliable for Japanese
+ * terms (Imabi returns nothing, JLPT Sensei serves a bot check), and none has stable per-pattern ids to deep-link.
+ */
 export function externalGrammarLinks(name: string): ExternalGrammarLink[] {
-  const term = encodeURIComponent(grammarSearchTerm(name));
+  const term = grammarSearchTerm(name);
+  const search = (site: string) =>
+    `https://www.google.com/search?q=${encodeURIComponent(`site:${site} ${term} grammar`)}`;
   return [
-    { label: 'JLPT Sensei', url: `https://jlptsensei.com/?s=${term}` },
-    { label: 'Imabi', url: `https://imabi.org/?s=${term}` },
-    { label: 'Tae Kim', url: `https://guidetojapanese.org/learn/?s=${term}` },
+    { label: 'JLPT Sensei', url: search('jlptsensei.com') },
+    { label: 'Imabi', url: search('imabi.org') },
+    { label: 'Tae Kim', url: search('guidetojapanese.org') },
   ];
 }
