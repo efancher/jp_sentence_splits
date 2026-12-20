@@ -63,6 +63,7 @@
     "fix:vocabulary-numeral-readings": "tsx scripts/fix-vocabulary-numeral-readings.ts",
     "fix:caption-artifacts": "tsx scripts/fix-caption-artifacts.ts",
     "fix:pronoun-readings": "tsx scripts/fix-pronoun-readings.ts",
+    "fix:hoka-readings": "tsx scripts/fix-hoka-readings.ts",
     "fix:ichigo-ichie-readings": "tsx scripts/fix-ichigo-ichie-readings.ts",
     "fix:repeated-counter-readings": "tsx scripts/fix-repeated-counter-readings.ts",
     "fix:ki-ni-iru-readings": "tsx scripts/fix-ki-ni-iru-readings.ts",
