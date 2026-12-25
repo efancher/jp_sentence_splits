@@ -47,6 +47,7 @@ interface KindMeta {
 const KIND_META: Record<string, KindMeta> = {
   sokuon_timing: { label: 'Small tsu (っ) timing', category: 'timing' },
   long_vowel_timing: { label: 'Long-vowel length', category: 'timing' },
+  mora_overlength: { label: 'Short vowel held too long', category: 'timing' },
   'word-duration': { label: 'Word pace', category: 'timing' },
   duration: { label: 'Overall pace', category: 'timing' },
   pitch: { label: 'Pitch range', category: 'pitch' },

@@ -6,6 +6,7 @@ import {
   buildWordTimingObservations,
   displayWordText,
   findLongPhones,
+  paceUnitSeconds,
   pairWords,
 } from '../src/lib/wordTimingObservations';
 
@@ -222,5 +223,81 @@ describe('buildTimingChartRows', () => {
     const observations = buildWordTimingObservations({ reference, learner });
     const rows = buildTimingChartRows({ reference, learner, observations });
     expect(rows[0]!.phones.map((p) => p.label)).toEqual(['っ']);
+  });
+});
+
+/** `count` plain か morae at `moraS` each (k 40% / a 60%), starting at t0 — gives an utterance a measurable pace. */
+function paceWord(t0: number, count: number, moraS: number, text = 'かかかかかかかか'): WordAlignment {
+  const phones: PhoneAlignment[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const a = t0 + i * moraS;
+    phones.push(phone(a, a + moraS * 0.4, 'k'), phone(a + moraS * 0.4, a + moraS, 'a'));
+  }
+  return word(t0, t0 + count * moraS, text, phones);
+}
+
+/** A word 「きょう」 (long ō) at a given pace, after a pace-setting word. */
+function utterance(moraS: number, longVowelMora: number): AlignmentResult {
+  const pace = paceWord(0, 8, moraS);
+  const t = pace.end;
+  const kyou = word(t, t + moraS * (1 + longVowelMora), 'きょう', [
+    phone(t, t + moraS * 0.3, 'c'),
+    phone(t + moraS * 0.3, t + moraS * (1 + longVowelMora), 'oː'),
+  ]);
+  return { durationSeconds: kyou.end, words: [pace, kyou] };
+}
+
+describe('paceUnitSeconds', () => {
+  it('is the median ordinary-mora duration', () => {
+    expect(paceUnitSeconds(utterance(0.12, 1).words)).toBeCloseTo(0.12, 3);
+  });
+  it('is null when too little parses', () => {
+    expect(paceUnitSeconds([paceWord(0, 3, 0.12)])).toBeNull();
+  });
+});
+
+describe('pace-normalised long-vowel timing', () => {
+  it('does not flag a long vowel that is proportionally long in a deliberately slow take', () => {
+    const observations = buildWordTimingObservations({
+      reference: utterance(0.12, 1),
+      learner: utterance(0.24, 1), // twice as slow, long vowel scaled with it
+    });
+    expect(observations.find((o) => o.kind === 'long_vowel_timing')).toBeUndefined();
+  });
+
+  it('flags a long vowel that stayed short while the rest of the take was slow', () => {
+    const slowShort = utterance(0.24, 0.3); // slow pace, long vowel barely held
+    const observations = buildWordTimingObservations({ reference: utterance(0.12, 1), learner: slowShort });
+    const long = observations.find((o) => o.kind === 'long_vowel_timing');
+    expect(long?.message).toContain('shorter');
+    expect(long?.detail).toContain('at your pace');
+  });
+});
+
+describe('short vowel held too long', () => {
+  it('flags an ordinary mora stretched well beyond the reference at the same pace', () => {
+    const reference: AlignmentResult = {
+      durationSeconds: 2,
+      words: [paceWord(0, 8, 0.12), paceWord(1, 3, 0.12, 'かかか')],
+    };
+    const stretched = paceWord(1, 3, 0.12, 'かかか');
+    // make the middle か three times longer
+    const phones = [...stretched.phones];
+    phones[3] = phone(phones[3]!.start, phones[3]!.start + 0.3, 'a');
+    const learner: AlignmentResult = {
+      durationSeconds: 2.2,
+      words: [paceWord(0, 8, 0.12), word(1, 1.6, 'かかか', phones.map((p, i) => (i > 3 ? { ...p, start: p.start + 0.18, end: p.end + 0.18 } : p)))],
+    };
+    const observations = buildWordTimingObservations({ reference, learner });
+    const over = observations.find((o) => o.kind === 'mora_overlength');
+    expect(over?.message).toContain('held longer');
+  });
+
+  it('stays quiet when the take is simply slower overall', () => {
+    const observations = buildWordTimingObservations({
+      reference: { durationSeconds: 2, words: [paceWord(0, 8, 0.12), paceWord(1, 3, 0.12, 'かかか')] },
+      learner: { durationSeconds: 4, words: [paceWord(0, 8, 0.24), paceWord(2, 3, 0.24, 'かかか')] },
+    });
+    expect(observations.find((o) => o.kind === 'mora_overlength')).toBeUndefined();
   });
 });

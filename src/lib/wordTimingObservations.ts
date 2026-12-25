@@ -1,4 +1,5 @@
 import type { AlignmentResult, PhoneAlignment, WordAlignment } from '../domain/types';
+import { phonesToSoundedMorae, type SoundedMora } from './moraTiming';
 import type { TimingObservation } from './timingObservations';
 
 /**
@@ -111,6 +112,43 @@ const LONG_PHONE_RATIO_HIGH_CONFIDENCE_LOW = 0.4;
 const LONG_PHONE_RATIO_HIGH_CONFIDENCE_HIGH = 2.5;
 const LONG_PHONE_ABS_THRESHOLD_S = 0.025;
 const MIN_PHONE_DURATION_S = 0.01;
+/** Fewest ordinary morae an utterance needs before its median duration counts as a pace. */
+const MIN_PACE_MORAE = 8;
+/** Ignore sub-30ms spans (dropped devoiced vowels, aligner slivers) when estimating pace. */
+const MIN_PACE_MORA_S = 0.03;
+const SPECIAL_MORA_KANA = new Set(['ー', 'っ', 'ん', '?']);
+const OVERLENGTH_RATIO = 2.0;
+const OVERLENGTH_ABS_THRESHOLD_S = 0.06;
+
+const isOrdinaryMora = (mora: SoundedMora) => !SPECIAL_MORA_KANA.has(mora.kana);
+
+function wordMorae(word: WordAlignment): SoundedMora[] | null {
+  return phonesToSoundedMorae(word.phones);
+}
+
+/**
+ * One speaker's pace: the median duration of an ordinary (not ー/っ/ん) mora across the whole
+ * utterance, or null when too little of it parses to trust. Dividing durations by this lets a
+ * slower or faster take be compared to the reference by *proportion of a mora*, so a deliberately
+ * slow shadowing pass doesn't read as every long vowel being long, and a rushed one doesn't hide a
+ * short long vowel.
+ */
+export function paceUnitSeconds(words: readonly WordAlignment[]): number | null {
+  const durations: number[] = [];
+  for (const word of words) {
+    if (isSilence(word)) continue;
+    const morae = wordMorae(word);
+    if (!morae) continue;
+    for (const mora of morae) {
+      const d = mora.end - mora.start;
+      if (isOrdinaryMora(mora) && d >= MIN_PACE_MORA_S) durations.push(d);
+    }
+  }
+  if (durations.length < MIN_PACE_MORAE) return null;
+  durations.sort((a, b) => a - b);
+  const mid = Math.floor(durations.length / 2);
+  return durations.length % 2 ? durations[mid]! : (durations[mid - 1]! + durations[mid]!) / 2;
+}
 
 function wordDuration(word: WordAlignment): number {
   return word.end - word.start;
@@ -125,6 +163,10 @@ export function buildWordTimingObservations({
 }): TimingObservation[] {
   const observations: TimingObservation[] = [];
   const pairs = pairWords(reference.words, learner.words);
+  const refUnit = paceUnitSeconds(reference.words);
+  const learnerUnit = paceUnitSeconds(learner.words);
+  /** learner pace ÷ reference pace; a reference duration scaled by this is what the same proportions would take at the learner's pace. */
+  const paceScale = refUnit && learnerUnit ? learnerUnit / refUnit : null;
 
   pairs.forEach(([refWord, learnerWord], pairIndex) => {
     const refDuration = wordDuration(refWord);
@@ -162,9 +204,11 @@ export function buildWordTimingObservations({
         const learnerPhoneDuration = learnerItem
           ? learnerItem.phone.end - learnerItem.phone.start
           : MIN_PHONE_DURATION_S;
-        const phoneRatio =
-          refPhoneDuration > 0 ? learnerPhoneDuration / refPhoneDuration : 1;
-        const phoneAbsDiff = Math.abs(learnerPhoneDuration - refPhoneDuration);
+        // Compare at the learner's own pace when both paces are known: expected = what the
+        // reference's length would be if it were spoken as fast/slow as this take.
+        const expectedDuration = refPhoneDuration * (paceScale ?? 1);
+        const phoneRatio = expectedDuration > 0 ? learnerPhoneDuration / expectedDuration : 1;
+        const phoneAbsDiff = Math.abs(learnerPhoneDuration - expectedDuration);
         if (
           (phoneRatio < LONG_PHONE_RATIO_LOW || phoneRatio > LONG_PHONE_RATIO_HIGH) &&
           phoneAbsDiff > LONG_PHONE_ABS_THRESHOLD_S
@@ -194,10 +238,53 @@ export function buildWordTimingObservations({
               kind === 'consonant'
                 ? `Your 「っ」 in 「${displayWordText(refWord.text)}」 is ${degree} than the reference.`
                 : `Your long vowel in 「${displayWordText(refWord.text)}」 is ${degree} than the reference.`,
-            detail: `Reference ${(refPhoneDuration * 1000).toFixed(0)}ms, yours ${(learnerPhoneDuration * 1000).toFixed(0)}ms.`,
+            detail:
+              `Reference ${(refPhoneDuration * 1000).toFixed(0)}ms, yours ${(learnerPhoneDuration * 1000).toFixed(0)}ms` +
+              (paceScale
+                ? ` (at your pace the reference's length would be about ${(expectedDuration * 1000).toFixed(0)}ms).`
+                : '.'),
           });
         }
       });
+    }
+
+    // A short vowel/mora you stretched: the mirror image of a missing long vowel
+    // (おばさん → おばーさん). Only when both sides parse to the same kana, so
+    // the moras really are the same ones.
+    if (paceScale) {
+      const refMorae = wordMorae(refWord);
+      const learnerMorae = wordMorae(learnerWord);
+      if (
+        refMorae &&
+        learnerMorae &&
+        refMorae.length === learnerMorae.length &&
+        refMorae.every((m, i) => m.kana === learnerMorae[i]!.kana)
+      ) {
+        let worst: { index: number; ratio: number; expected: number; actual: number } | null = null;
+        refMorae.forEach((refMora, index) => {
+          if (!isOrdinaryMora(refMora)) return;
+          const expected = (refMora.end - refMora.start) * paceScale;
+          const actual = learnerMorae[index]!.end - learnerMorae[index]!.start;
+          if (expected < MIN_PACE_MORA_S) return; // a dropped/devoiced mora has no real length to compare
+          const ratio = actual / expected;
+          if (ratio > OVERLENGTH_RATIO && actual - expected > OVERLENGTH_ABS_THRESHOLD_S && (!worst || ratio > worst.ratio)) {
+            worst = { index, ratio, expected, actual };
+          }
+        });
+        if (worst) {
+          const hit = worst as { index: number; ratio: number; expected: number; actual: number };
+          observations.push({
+            id: `mora-overlength-${pairIndex}-${hit.index}`,
+            kind: 'mora_overlength',
+            confidence: 'medium',
+            severity: Math.min(1, Math.log2(hit.ratio) / 3),
+            segment: { startMs: refWord.start * 1000, endMs: refWord.end * 1000 },
+            timing: { pairIndex, refMs: hit.expected * 1000, learnerMs: hit.actual * 1000 },
+            message: `Your 「${refMorae[hit.index]!.kana}」 in 「${displayWordText(refWord.text)}」 is held longer than the reference — it should be a short beat.`,
+            detail: `Yours ${(hit.actual * 1000).toFixed(0)}ms; at your pace the reference would take about ${(hit.expected * 1000).toFixed(0)}ms.`,
+          });
+        }
+      }
     }
   });
 
