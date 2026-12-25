@@ -2150,7 +2150,8 @@ a self-hosted pronunciation-analysis backend. Capabilities:
     analysis.
   - **Forced alignment** via a self-hosted service (see External Services
     below) → phone/word timing feedback (`wordTimingObservations.ts` —
-    っ/long-vowel/word-pace) and pitch-movement timing feedback
+    っ/long-vowel/word-pace, compared at the learner's own pace, plus a
+    "short vowel held too long" call) and pitch-movement timing feedback
     (`pitchTimingObservations.ts`), cached per-sentence/per-attempt.
   - **Ground-truth pitch-accent feedback** (`pitchAccentShape.ts`/
     `pitchAccentObservations.ts`) — unlike every other signal above, this

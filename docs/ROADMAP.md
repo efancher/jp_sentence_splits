@@ -1642,6 +1642,44 @@ hints.
   off the end). Teaches "verb last, particle-marked chunks float" by feel.
   Variant: an emphasis-weight slider as a chunk moves left.
 
+## Possibilities (segmental pronunciation feedback beyond pitch)
+
+Proposed 2026-12-25. Shadowing feedback today covers pitch, word pace and
+phone-level っ/long-vowel timing; it cannot say *which sound* you made or how
+your vowels/consonants differ from the native's. Staged, cheapest first:
+
+1. **Duration (shipped 2026-12-25, MFA only, no new model).** `wordTimingObservations.ts`
+   compares っ/long-vowel length at the learner's own pace (median ordinary-mora
+   duration per take, `paceUnitSeconds`, so a deliberately slow take is not read as
+   every long vowel being long) and flags a short mora held too long
+   (`mora_overlength`). Still open here: moraic ん length, per-mora rhythm/isochrony
+   across the whole sentence, the geminate closure as its own measurement (the
+   aligner's `Cː` span is split in half as っ), and a long:short *contrast* ratio
+   per take. Pace needs ≥8 ordinary morae; shorter takes keep the old absolute
+   comparison.
+2. **Acoustic spot-checks (CPU).** Narrow, hedged measures on the aligned spans:
+   vowel quality via F1/F2 against the native's vowel space (speaker-normalised;
+   う unrounded, あ/お centring), devoiced-vowel presence (native devoices
+   き/く/し/す/つ between voiceless consonants), fricative/affricate spectral shape
+   (し vs す, ふ, つ). Messages name the acoustic cause, not a tongue position
+   (audio cannot see articulation).
+3. **Phoneme recognition + GOP (needs a GPU box, e.g. the EVO-X1).** A CTC phoneme
+   recognizer decodes what you produced; diff against the intended phones to show
+   "intended → heard" substitutions (voicing, r/l, ふ/つ/し…). Candidates:
+   `facebook/wav2vec2-xlsr-53-espeak-cv-ft` (multilingual, open); the
+   `pinot/wav2vec2-xls-r-300m-ja-phoneme_cv_*` checkpoints (unverified label sets);
+   CTC-based GOP code at `frank613/CTC-based-GOP`. **Calibrate on native clips
+   first**: the false-alarm rate on the corpus's own native audio is the baseline
+   that says how much to trust it on your takes. Keep hedged wording and capped
+   confidence, and per-speaker normalisation (see the baritone/quiet-voice note).
+4. **Fine-tune a Japanese phoneme model** on mined clips with MFA phone labels, only
+   if step 3's generic model is not good enough.
+
+Literature found no work applying MDD to Japanese L2 mora timing/length, so
+duration checks stay hand-built; MDD would cover substitutions only. Native
+benchmarks: singleton:geminate closure ≈ 2.5–3.2:1 (Han 1992, via Lee & Mok 2017);
+learners often get the closure right but the neighbouring vowel durations wrong.
+
 ## Possibilities (mining ASR: speech under music, clip timing)
 
 Found 2026-12-18 on Japanese with Kei ep. 2 (`source-df307a93…`): faster-whisper's
