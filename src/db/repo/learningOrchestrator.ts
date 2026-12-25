@@ -37,6 +37,7 @@ import { NO_AUTO_LINK_FAMILY } from '../../lib/grammarLinkReply';
 import { MARKED_WORD_KEY_PREFIX, markedSurfacesIn } from '../../lib/markedWords';
 import { shadowRevisitDue, summarizeShadowPasses, type ShadowPass } from '../../lib/shadowSchedule';
 import { sentencesNeedingPhraseWork } from '../../lib/phraseShadow';
+import { SHADOW_KEY_PREFIX } from '../../lib/pronunciationOutcome';
 import { withoutResetWalkthroughs } from '../../lib/sentenceLearning';
 import {
   explainWeakWordSentences,
@@ -1893,6 +1894,10 @@ async function attemptPassesFromKeys(): Promise<ShadowPass[]> {
  * old "missed cloze card" boost went with the word cards: no cloze review can
  * clear a stale "missed twice" state, so it pinned the same sentences first.)
  */
+function isSentenceShadowRating(event: SentenceLearningEvent): boolean {
+  return event.action === 'target_practice' && Boolean(event.outcome) && Boolean(event.target?.key.startsWith(SHADOW_KEY_PREFIX));
+}
+
 async function findShadowCandidates(
   limit: number,
   activeSentenceIds: Set<string>,
@@ -1952,19 +1957,22 @@ async function findShadowCandidates(
   const shadowedTodayIds = new Set([
     ...todayAttempts.map((attempt) => attempt.sentenceId),
     ...todayPhraseEvents.map((event) => event.sentenceId),
+    ...allEvents.filter((event) => event.timestamp >= startOfTodayIso && isSentenceShadowRating(event)).map((event) => event.sentenceId),
   ]);
   const wantedSentenceIds = new Set(sentenceIdsWithAudio);
   // Shadowing works like Learn: a sentence is new until it has been shadowed (a recording, a phrase pass
   // or a chunk chain; marking a hard word is not a pass), then it leaves the pool until a spaced revisit is due.
   const nowDate = new Date();
+  // A whole-sentence self-rating ("shadow:<id>" target_practice) is a pass even when no recording was saved;
+  // without it a rated sentence stayed "new" and was re-planned every day.
   const history = summarizeShadowPasses([
     ...attemptPasses.filter((pass) => wantedSentenceIds.has(pass.sentenceId)),
     ...allEvents
       .filter(
         (event) =>
-          event.action === 'phrase_shadow' &&
           wantedSentenceIds.has(event.sentenceId) &&
-          !event.target?.key?.startsWith(MARKED_WORD_KEY_PREFIX),
+          ((event.action === 'phrase_shadow' && !event.target?.key?.startsWith(MARKED_WORD_KEY_PREFIX)) ||
+            isSentenceShadowRating(event)),
       )
       .map((event) => ({ sentenceId: event.sentenceId, at: event.timestamp })),
   ]);

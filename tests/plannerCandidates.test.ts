@@ -245,4 +245,46 @@ describe('shadowing candidate order', () => {
     expect(candidates.map((c) => c.sentenceId)).toEqual([fresh.id, practised.id]);
     expect(candidates.every((c) => !c.reason.startsWith('Missed in review'))).toBe(true);
   });
+
+  it('a sentence rated after shadowing (no saved recording) leaves the pool until its revisit is due', async () => {
+    const { book, sentences } = await seedBook('Shadow rated', 2);
+    const db = getDb();
+    for (const sentence of sentences) {
+      await setBookSentenceStatus(book.id, sentence.id, 'in_progress');
+      await confirmSentenceVocabulary(sentence.id, []);
+      await db.sentenceAudio.add({
+        id: `audio-${sentence.id}`,
+        sentenceId: sentence.id,
+        sourceId: 'source-1',
+        sourceSentenceId: `src-${sentence.id}`,
+        sourceTitle: 'Test Source',
+        mimeType: 'audio/mp3',
+        durationMs: 3000,
+        startMs: 0,
+        endMs: 3000,
+        blob: new Blob(['fake audio bytes'], { type: 'audio/mp3' }),
+        importedAt: new Date().toISOString(),
+      });
+    }
+    const [fresh, rated] = sentences as [Sentence, Sentence];
+    const log = (daysAgo: number) =>
+      logSentenceLearningEvent({
+        id: createId('sl_event'),
+        visitId: createId('visit'),
+        action: 'target_practice',
+        sentenceId: rated.id,
+        bookId: book.id,
+        target: { kind: 'expression', key: `shadow:${rated.id}`, label: 'Shadowing' },
+        support: 'target_masked',
+        outcome: 'got_it',
+        assessmentSource: 'self',
+        quietMode: false,
+        timestamp: new Date(Date.now() - daysAgo * DAY).toISOString(),
+      });
+    await log(1);
+    expect((await getSessionPlannerInput(60)).shadowCandidates.map((c) => c.sentenceId)).toEqual([fresh.id]);
+    await log(0);
+    // Rated again 4 days later than the first: past the 3-day gap only when last pass is old enough.
+    expect((await getSessionPlannerInput(60)).shadowCandidates.map((c) => c.sentenceId)).toEqual([fresh.id]);
+  });
 });
