@@ -2153,6 +2153,12 @@ a self-hosted pronunciation-analysis backend. Capabilities:
     っ/long-vowel/word-pace, compared at the learner's own pace, plus a
     "short vowel held too long" call) and pitch-movement timing feedback
     (`pitchTimingObservations.ts`), cached per-sentence/per-attempt.
+  - **Acoustic spot-checks** (`acousticSpotChecks.ts`, CPU only, run in
+    `AnalysisPanel` once alignment + audio are both present) — rough vowel
+    quality (LPC F1/F2, per-take normalised), voiced-vs-devoiced い/う and
+    fricative brightness drift. All low/medium confidence, kinds
+    `vowel_quality`/`vowel_devoicing`/`fricative_shape` (category "other"; no
+    `subject`, so they don't feed weak-word signals). Thresholds uncalibrated.
   - **Ground-truth pitch-accent feedback** (`pitchAccentShape.ts`/
     `pitchAccentObservations.ts`) — unlike every other signal above, this
     compares the learner's own recording against a dictionary-predicted

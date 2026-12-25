@@ -24,6 +24,7 @@ import { extractPitch, PITCH_TRACK_VERSION, voicedTimeSpan } from '../lib/pitch'
 import { RawPitchOverlay } from './RawPitchOverlay';
 import { buildTimingObservations, confidenceFromSignal } from '../lib/timingObservations';
 import type { TimingObservation } from '../lib/timingObservations';
+import { buildAcousticSpotCheckObservations } from '../lib/acousticSpotChecks';
 import { buildPitchTimingObservations } from '../lib/pitchTimingObservations';
 import {
   buildLearnerPitchAccentShapes,
@@ -386,6 +387,11 @@ export function AnalysisPanel({
         const refPitch = referenceCanonical ? extractPitch(referenceCanonical) : undefined;
         const learnPitch = learnerCanonical ? extractPitch(learnerCanonical) : undefined;
         setReferencePitch(refPitch);
+        setCanonicalClips(
+          referenceCanonical && learnerCanonical
+            ? { reference: referenceCanonical, learner: learnerCanonical }
+            : undefined,
+        );
         setLearnerPitch(learnPitch);
         setSpectrograms(
           referenceCanonical && learnerCanonical
@@ -442,6 +448,10 @@ export function AnalysisPanel({
     };
   }, [referenceAudioId, referenceBlob, learnerBlob, mode, targetRange, referencePlaybackRate]);
 
+  const [canonicalClips, setCanonicalClips] = useState<{
+    reference: CanonicalAudio;
+    learner: CanonicalAudio;
+  }>();
   const [serverAlignment, setServerAlignment] = useState<{
     reference?: AlignmentResult;
     learner?: AlignmentResult;
@@ -531,6 +541,21 @@ export function AnalysisPanel({
       learner: serverAlignment.learner,
     });
   }, [serverAlignment]);
+  const acousticObservations = useMemo(() => {
+    if (!canonicalClips || !serverAlignment?.reference || !serverAlignment.learner) return [];
+    try {
+      return buildAcousticSpotCheckObservations(
+        {
+          audio: canonicalClips.reference,
+          words: serverAlignment.reference.words,
+          timeOffsetSeconds: targetRange ? targetRange.startMs / 1000 : 0,
+        },
+        { audio: canonicalClips.learner, words: serverAlignment.learner.words },
+      );
+    } catch {
+      return [];
+    }
+  }, [canonicalClips, serverAlignment, targetRange]);
   const pitchTimingObservations = useMemo(() => {
     if (!serverAlignment?.reference || !serverAlignment.learner || !referencePitch || !learnerPitch) {
       return [];
@@ -671,15 +696,17 @@ export function AnalysisPanel({
         ...observations,
         ...segmentObservations,
         ...pitchTimingObservations,
+        ...acousticObservations,
         ...pitchAccentObservations,
         ...asrObservations,
       ]),
-    [observations, segmentObservations, pitchTimingObservations, pitchAccentObservations, asrObservations],
+    [observations, segmentObservations, pitchTimingObservations, acousticObservations, pitchAccentObservations, asrObservations],
   );
   const hasComputedAnyObservations =
     observations.length > 0 ||
     segmentObservations.length > 0 ||
     pitchTimingObservations.length > 0 ||
+    acousticObservations.length > 0 ||
     pitchAccentObservations.length > 0 ||
     asrObservations.length > 0;
 
@@ -696,10 +723,11 @@ export function AnalysisPanel({
         ...observations,
         ...segmentObservations,
         ...pitchTimingObservations,
+        ...acousticObservations,
         ...pitchAccentObservations,
         ...asrObservations,
       ]),
-    [observations, segmentObservations, pitchTimingObservations, pitchAccentObservations, asrObservations],
+    [observations, segmentObservations, pitchTimingObservations, acousticObservations, pitchAccentObservations, asrObservations],
   );
 
   // Once every source has settled (not just local analysis — the server
@@ -714,6 +742,7 @@ export function AnalysisPanel({
       ...observations,
       ...segmentObservations,
       ...pitchTimingObservations,
+      ...acousticObservations,
       ...pitchAccentObservations,
       ...asrObservations,
     ];
@@ -991,6 +1020,17 @@ export function AnalysisPanel({
               </article>
             ))}
           </details>
+        </div>
+      ) : null}
+      {acousticObservations.length > 0 ? (
+        <div className="stack">
+          <strong>Sound quality (rough)</strong>
+          {acousticObservations.map((item) => (
+            <article key={item.id} className="stack" style={{ gap: 0 }}>
+              <strong>{item.confidence} confidence:</strong> {item.message}
+              {item.detail ? <p className="muted">{item.detail}</p> : null}
+            </article>
+          ))}
         </div>
       ) : null}
       {pitchTimingObservations.length > 0 ? (

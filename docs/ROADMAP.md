@@ -1663,6 +1663,17 @@ your vowels/consonants differ from the native's. Staged, cheapest first:
    き/く/し/す/つ between voiceless consonants), fricative/affricate spectral shape
    (し vs す, ふ, つ). Messages name the acoustic cause, not a tongue position
    (audio cannot see articulation).
+   **Shipped 2026-12-25** as `src/lib/acousticSpotChecks.ts` (AnalysisPanel "Sound
+   quality (rough)"): LPC F1/F2 per vowel, Lobanov-normalised within each take and
+   compared per vowel category (≥3 vowels per category pair, low/medium
+   confidence); a learner-voiced い/う where the reference is whispered
+   (autocorrelation periodicity, both takes must have the vowel phone — an aligner
+   that drops the devoiced vowel hides it); fricative spectral-centroid drift per
+   class after dividing out each speaker's median fricative brightness. Tested on
+   synthetic signals only — **not yet calibrated on real native/learner clips**,
+   so thresholds (1.0 z, 1.3× centroid) are provisional: run it over native-vs-native
+   pairs to measure false alarms before trusting or tightening. Open: ふ/つ/ひ
+   specific cues, affricate burst, vowel-space plot in the UI.
 3. **Phoneme recognition + GOP (needs a GPU box, e.g. the EVO-X1).** A CTC phoneme
    recognizer decodes what you produced; diff against the intended phones to show
    "intended → heard" substitutions (voicing, r/l, ふ/つ/し…). Candidates:
