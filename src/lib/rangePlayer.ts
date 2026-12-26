@@ -1,31 +1,19 @@
-/**
- * One AudioContext for the whole page, created lazily on the first play. iOS
- * Safari allows only a handful of live contexts, and closing one is
- * asynchronous — making a fresh context per labelling item could hit that cap
- * partway through a session. Sharing it also keeps it "unlocked" once a tap has
- * resumed it.
- */
-let sharedContext: AudioContext | null = null;
-
-function getContext(): AudioContext {
-  if (!sharedContext || sharedContext.state === 'closed') {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    sharedContext = new Ctor();
-  }
-  return sharedContext;
-}
+import { encodeWav } from './opusRange';
 
 /**
- * Sample-accurate playback of one range of a decoded `AudioBuffer` via Web
- * Audio — for auditioning short slices around a boundary, where the
- * `<audio>` element's ~4 Hz `timeupdate` (what the loop players use) is far
- * too coarse to stop on a 300 ms edge. Create/resume happens inside `play`, so
- * call it from a tap handler (iOS only starts audio from a user gesture).
- * Slowed playback lowers the pitch (no time-stretch): fine for hearing where a
- * word starts, not for judging pitch.
+ * Plays one range of a decoded `AudioBuffer` — for auditioning short slices
+ * around a boundary, where the `<audio>` loop players' ~4 Hz `timeupdate` is
+ * far too coarse to stop on a 300 ms edge. The slice is encoded to a WAV blob
+ * and played through an `<audio>` element rather than Web Audio: on iOS, Web
+ * Audio is muted by the ringer switch and can sit suspended/interrupted after
+ * other audio, so the editor stayed silent while normal playback worked.
+ * `play` calls `audio.play()` synchronously (no await first) so it stays inside
+ * the tap gesture iOS requires. Slowed playback lowers pitch only where the
+ * browser doesn't preserve it; fine for hearing where a word starts.
  */
 export class RangePlayer {
-  private source: AudioBufferSourceNode | null = null;
+  private audio: HTMLAudioElement | null = null;
+  private url: string | null = null;
 
   async play(
     buffer: AudioBuffer,
@@ -33,43 +21,54 @@ export class RangePlayer {
     options: { rate?: number; onEnded?: () => void } = {},
   ): Promise<void> {
     this.stop();
-    const startSec = Math.max(0, range.startMs / 1000);
-    const durationSec = Math.min(buffer.duration, range.endMs / 1000) - startSec;
-    if (durationSec <= 0) {
+    const data = buffer.getChannelData(0);
+    const a = Math.max(0, Math.floor((range.startMs / 1000) * buffer.sampleRate));
+    const b = Math.min(data.length, Math.ceil((range.endMs / 1000) * buffer.sampleRate));
+    if (b <= a) {
       options.onEnded?.();
       return;
     }
-    const context = getContext();
-    if (context.state === 'suspended') await context.resume();
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.playbackRate.value = options.rate ?? 1;
-    source.connect(context.destination);
-    source.onended = () => {
-      if (this.source === source) {
-        this.source = null;
+    const url = URL.createObjectURL(encodeWav(data.subarray(a, b), buffer.sampleRate));
+    const audio = new Audio(url);
+    audio.preload = 'auto';
+    audio.playbackRate = options.rate ?? 1;
+    audio.onended = () => {
+      if (this.audio === audio) {
+        this.release();
         options.onEnded?.();
       }
     };
-    this.source = source;
-    source.start(0, startSec, durationSec);
-  }
-
-  stop(): void {
-    const source = this.source;
-    this.source = null;
-    if (source) {
-      source.onended = null;
-      try {
-        source.stop();
-      } catch {
-        // already stopped
+    this.audio = audio;
+    this.url = url;
+    try {
+      await audio.play();
+    } catch {
+      if (this.audio === audio) {
+        this.release();
+        options.onEnded?.();
       }
     }
   }
 
-  /** Stops playback. The shared context stays open for the next item. */
+  private release(): void {
+    const { audio, url } = this;
+    this.audio = null;
+    this.url = null;
+    if (audio) {
+      audio.onended = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    if (url) URL.revokeObjectURL(url);
+  }
+
+  stop(): void {
+    this.release();
+  }
+
+  /** Stops playback and frees the slice. */
   dispose(): void {
-    this.stop();
+    this.release();
   }
 }
