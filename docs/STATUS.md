@@ -238,7 +238,10 @@ and possible extensions. This snapshot does not certify a live deployment.
   reading recognition (Got it success, Not yet failure, Close nothing). Settings →
   "Pause sentence shadowing in the daily plan" (`sentenceShadowingPaused`, default off)
   empties the planner's shadow candidates; the Shadow page and reader tool are
-  unchanged. The Supabase migration `20261103000000_phrase_shadow_events.sql` adds the
+  unchanged. Graduation (2026-12-26): a sentence whose chain finished on Got it in two
+  separate chain visits (`chainMasteredSentenceIds`) gets a plain whole-sentence step again
+  even while paused, and the Shadow page opens it in Full sentence mode, where Analyze
+  includes the "Sound quality (rough)" checks. The Supabase migration `20261103000000_phrase_shadow_events.sql` adds the
   action, the `close` outcome and the span columns; `npm run test:pg` covers it locally,
   and it is applied to production (checked read-only 2026-11-08: the span columns exist and
   36 `phrase_shadow` rows have synced). Follow-up plan under ROADMAP

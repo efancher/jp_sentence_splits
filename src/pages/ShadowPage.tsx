@@ -16,6 +16,7 @@ import { ZoomedRangeEditor } from '../components/ZoomedRangeEditor';
 import { ALIGNMENT_VERSION } from '../lib/analysisApi';
 import { isPhraseRange, phraseCharRange } from '../lib/phraseShadow';
 import { planChunkChain } from '../lib/chunkChain';
+import { chainMasteredSentenceIds } from '../lib/chunkChainSession';
 import { AttemptPitchGrid } from '../components/AttemptPitchGrid';
 import { attemptsNeedingPhraseSnapshot, backfillPhraseSnapshots } from '../lib/backfillPhraseSnapshots';
 import { ChapterReader } from '../components/ChapterReader';
@@ -542,10 +543,22 @@ export function ShadowWorkspace({
     () => (sentenceForChain && referenceAlignment ? !planChunkChain(sentenceForChain, referenceAlignment.result.words).rejection : null),
     [sentenceForChain, referenceAlignment],
   );
+  /** undefined while loading. A sentence whose chain was finished well a couple of times graduates to full-sentence shadowing even while it's paused. */
+  const chainGraduated = useLiveQuery(
+    async () =>
+      chainMasteredSentenceIds(
+        await getDb().sentenceLearningEvents.where('sentenceId').equals(sentenceId).toArray(),
+      ).has(sentenceId),
+    [sentenceId],
+  );
   useEffect(() => {
-    if (modePickedRef.current || focusSurface || sentenceShadowingPaused !== true) return;
+    if (modePickedRef.current || focusSurface || sentenceShadowingPaused !== true || chainGraduated === undefined) return;
+    if (chainGraduated) {
+      setMode('sentence');
+      return;
+    }
     setMode(fromSessionStep && chainPlannable !== false ? 'chain' : 'phrase');
-  }, [focusSurface, fromSessionStep, sentenceShadowingPaused, chainPlannable]);
+  }, [focusSurface, fromSessionStep, sentenceShadowingPaused, chainPlannable, chainGraduated]);
   /** The phrase being shadowed (the marked span), shown highlighted in the sentence and the H/L strip. */
   const highlightRange = phraseRange && isPhraseRange(phraseRange, suggestionDurationMs) ? phraseRange : null;
   const highlightStartMs = highlightRange?.startMs;

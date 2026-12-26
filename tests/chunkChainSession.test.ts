@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  chainMasteredSentenceIds,
   MAX_CHAIN_RATINGS,
   maxChainRatings,
   advanceFromFirstRung,
@@ -65,5 +66,33 @@ describe('chunk chain session', () => {
     session = rateChainRung(session, 'got_it');
     session = rateChainRung(session, 'needed_help');
     expect(highestGotItRung(session)).toBe(2);
+  });
+});
+
+describe('chainMasteredSentenceIds', () => {
+  const rung = (sentenceId: string, visitId: string, minute: number, outcome: 'got_it' | 'close' | 'needed_help', key = 'chain-rung:2') => ({
+    action: 'phrase_shadow',
+    sentenceId,
+    visitId,
+    timestamp: `2026-12-01T10:${String(minute).padStart(2, '0')}:00Z`,
+    outcome,
+    target: { key },
+  });
+
+  it('graduates a sentence after two chains that ended on Got it', () => {
+    const events = [rung('a', 'v1', 1, 'needed_help', 'chain-rung:1'), rung('a', 'v1', 2, 'got_it'), rung('a', 'v2', 3, 'got_it')];
+    expect([...chainMasteredSentenceIds(events)]).toEqual(['a']);
+  });
+
+  it('does not count one chain, a chain that did not end on Got it, or non-chain events', () => {
+    const events = [
+      rung('a', 'v1', 1, 'got_it'),
+      rung('b', 'v2', 1, 'got_it'),
+      rung('b', 'v2', 2, 'close'),
+      rung('b', 'v3', 1, 'got_it'),
+      rung('c', 'v4', 1, 'got_it', 'phrase-shadow:x'),
+      rung('c', 'v5', 1, 'got_it', 'phrase-shadow:x'),
+    ];
+    expect(chainMasteredSentenceIds(events).size).toBe(0);
   });
 });

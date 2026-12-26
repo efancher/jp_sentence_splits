@@ -84,3 +84,34 @@ export function chainRungTargetKey(rungIndex: number): string {
 /** Share of chain runs that open with an unrated-by-the-chain cold whole-sentence try, to compare against the chain's end. */
 export const COLD_PASS_SHARE = 0.25;
 export const CHAIN_COLD_KEY = 'chain-cold:0';
+
+/** Finished chains (ending on Got it) a sentence needs before whole-sentence shadowing is offered for it again. */
+export const CHAIN_MASTERY_COMPLETIONS = 2;
+
+interface ChainEventLike {
+  action: string;
+  sentenceId: string;
+  visitId: string;
+  timestamp: string;
+  outcome?: PhraseShadowOutcome;
+  target?: { key: string };
+}
+
+/**
+ * Sentences whose chunk chain has been completed well enough, enough times, to graduate to whole-sentence
+ * shadowing. A chain only finishes at its top rung (the whole sentence) on Got it, or when it runs out of
+ * ratings, so a visit whose last chain-rung rating is Got it counts as one completed chain. Pure.
+ */
+export function chainMasteredSentenceIds(events: readonly ChainEventLike[], completions = CHAIN_MASTERY_COMPLETIONS): Set<string> {
+  const lastByVisit = new Map<string, ChainEventLike>();
+  for (const event of events) {
+    if (event.action !== 'phrase_shadow' || !event.target?.key.startsWith(CHAIN_RUNG_KEY_PREFIX)) continue;
+    const seen = lastByVisit.get(event.visitId);
+    if (!seen || event.timestamp >= seen.timestamp) lastByVisit.set(event.visitId, event);
+  }
+  const counts = new Map<string, number>();
+  for (const last of lastByVisit.values()) {
+    if (last.outcome === 'got_it') counts.set(last.sentenceId, (counts.get(last.sentenceId) ?? 0) + 1);
+  }
+  return new Set([...counts].filter(([, count]) => count >= completions).map(([id]) => id));
+}

@@ -36,6 +36,7 @@ import { interleaveByFamily, sentencesDueForWriteCheck, shortestNewFirst, writeC
 import { NO_AUTO_LINK_FAMILY } from '../../lib/grammarLinkReply';
 import { MARKED_WORD_KEY_PREFIX, markedSurfacesIn } from '../../lib/markedWords';
 import { shadowRevisitDue, summarizeShadowPasses, type ShadowPass } from '../../lib/shadowSchedule';
+import { chainMasteredSentenceIds } from '../../lib/chunkChainSession';
 import { sentencesNeedingPhraseWork } from '../../lib/phraseShadow';
 import { SHADOW_KEY_PREFIX } from '../../lib/pronunciationOutcome';
 import { withoutResetWalkthroughs } from '../../lib/sentenceLearning';
@@ -2433,10 +2434,14 @@ async function gatherSessionPlannerInput(
   // "Pause sentence shadowing" (settings.sentenceShadowingPaused) withholds them the same way, while phrase
   // shadowing builds up its own data; the Shadow page and the reader's Shadowing tool stay available.
   // While sentence shadowing is paused the same candidates are drafted as phrase shadows (mark a span, rate it).
+  // A sentence whose chain was finished well a couple of times has graduated: it gets a whole-sentence step again.
+  const chainMastered = settings.sentenceShadowingPaused
+    ? chainMasteredSentenceIds(await readAllLearningEventsForPass())
+    : new Set<string>();
   const shadowCandidatesRaw = settings.quietMode
     ? []
     : shadowCandidatesFound.map((candidate) =>
-        settings.sentenceShadowingPaused ? { ...candidate, phrase: true } : candidate,
+        settings.sentenceShadowingPaused && !chainMastered.has(candidate.sentenceId) ? { ...candidate, phrase: true } : candidate,
       );
 
   // Strict i+1 already dropped today's sentences and picked its books by rank, so a top-up keeps building on them.
