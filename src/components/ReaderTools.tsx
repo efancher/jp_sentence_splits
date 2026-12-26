@@ -603,7 +603,7 @@ export function GrammarCheckPanel({
   return (
     <div className="stack" style={{ gap: '0.35rem' }} role="group" aria-label="Grammar check">
       <p style={{ margin: 0 }}>
-        What does <strong className="jp">{target.surface}</strong> mean in this sentence, and what does the grammar add?
+        <strong className="jp">{target.surface}</strong> is one grammar pattern, not separate words. What does it mean in this sentence?
       </p>
       {!revealed ? (
         <>
@@ -611,7 +611,7 @@ export function GrammarCheckPanel({
             type="text"
             value={guess}
             onChange={(event) => setGuess(event.target.value)}
-            placeholder="e.g. what it means, and what changes if you drop it (optional)"
+            placeholder="What the whole stretch says, in your own words (optional)"
             aria-label="Your answer"
           />
           <div className="row" style={{ gap: '0.4rem' }}>
