@@ -5,6 +5,12 @@ audit below was read from the repository (2026-12-18); memory figures are rough
 estimates from general knowledge, not measurements. Re-check against current code
 and current provider documentation before acting.
 
+**Update 2026-12-27:** the decision to self-host on the EVO-X1, tailnet-only with
+the phone as the work-day client, is recorded in
+[X1_SERVER_MIGRATION.md](X1_SERVER_MIGRATION.md), which supersedes the
+sequencing and front-door recommendations below. This file stays as the feature
+audit and the comparison of the front-door options not chosen.
+
 Related: [supabase-setup.md](supabase-setup.md), [CLOUDFLARE_R2_PLAN.md](CLOUDFLARE_R2_PLAN.md),
 [DEFERRED_ASSIST_QUEUE.md](DEFERRED_ASSIST_QUEUE.md),
 [../server/youtube-mining/README.md](../server/youtube-mining/README.md).
