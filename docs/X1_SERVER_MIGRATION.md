@@ -155,18 +155,21 @@ exact menu. Look for the equivalents below and note what is actually present.
 ## Installing Ubuntu
 
 The current box is a Linux server, and the service units use `systemctl --user`
-with lingering, so Ubuntu Server keeps everything familiar. Pick the newest
-Ubuntu **LTS** available when you download (check
-<https://ubuntu.com/download/server>; do not assume the release number).
+with lingering, so Ubuntu Server keeps everything familiar. **Decision
+(2026-12-27): Ubuntu Server 26.04 LTS**, the plain "Ubuntu Server" ISO (not
+Desktop, not a minimal or cloud image). Download it from
+<https://ubuntu.com/download/server>; use the point release (26.04.x) if one is
+listed, since it ships the newest kernel. No need to pick a flavour or special
+variant.
 
-Why the kernel matters: this is a recent GPU generation. Older kernels and
-Mesa builds can miss Vulkan features or perform poorly. Phoronix's review of a
-different HX 470 mini PC (BOSGAME VTA-439) reports that **Ubuntu 26.04 LTS** ran
-uneventfully on it; that is one machine's experience, not a support statement
-for the EVO-X1 Pro. Practical rule: prefer Ubuntu Server 26.04 LTS (or the
-newest LTS when you download), and on an older LTS install the
-hardware-enablement (HWE) kernel and a current Mesa. A guide for the sibling
-EVO-X2 recommends Ubuntu's OEM kernel track (**Unverified** for this model).
+Why 26.04 and not 24.04: this is a recent GPU generation. Older kernels and
+Mesa builds can miss Vulkan features or perform poorly, and 26.04 ships a much
+newer kernel and Mesa out of the box. Phoronix's review of a different HX 470
+mini PC (BOSGAME VTA-439) reports that **Ubuntu 26.04 LTS** ran uneventfully on
+it; that is one machine's experience, not a support statement for the EVO-X1
+Pro. Stay on the stock kernel first. Only if the GPU or network misbehaves, try
+the HWE or OEM kernel track (a guide for the sibling EVO-X2 recommends OEM;
+**Unverified** for this model). Skip the Ubuntu Pro/ESM prompt unless wanted.
 Verify with `vulkaninfo --summary` that the Radeon 890M shows up under the RADV
 driver.
 
