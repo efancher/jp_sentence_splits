@@ -22,7 +22,7 @@ options we did not choose). Related:
 
 | Decision | Choice | Why |
 | --- | --- | --- |
-| Replace the rented box (`codex-dev`, Hetzner, 8 GB, swapping) | EVO-X1, 64 GB, 2 TB SSD | Memory headroom; parked ideas (vocal-stem separation, bigger ASR) become possible. |
+| Replace the rented box (`codex-dev`, Hetzner, 8 GB, swapping) | EVO-X1 Pro (HX 470), 64 GB, 2 TB SSD | Memory headroom; parked ideas (vocal-stem separation, bigger ASR) become possible. |
 | Database | **Self-host Supabase** (trimmed stack) on the X1 | Hosted egress limits are being hit. |
 | Front door | **Tailnet only** (`tailscale serve`); phone is the client at work | Phone is already on the tailnet; the work PC has a corporate VPN and may not be able to run Tailscale. No public exposure. |
 | Fallbacks if a non-tailnet device is ever needed | Tailscale Funnel (API path only), or a small VPS relay | See the older doc's options table. |
@@ -40,10 +40,18 @@ database will not fix the limit.
 
 ## Hardware assumptions
 
-- GMKtec NucBox **EVO-X1**: Ryzen AI 9 HX 370 (12 cores / 24 threads), Radeon
-  890M iGPU (RDNA 3.5, `gfx1150`), XDNA 2 NPU, 64 GB LPDDR5X shared between CPU
-  and GPU, 2 TB NVMe. Confirm the exact configuration on the box label and in
-  the BIOS; reviews of variants differ.
+- GMKtec **EVO-X1 Pro** (US order: 64 GB RAM + 2 TB SSD): Ryzen AI 9 **HX 470**
+  (12 Zen 5 cores / 24 threads, up to 5.2 GHz), Radeon 890M iGPU (16 CUs, up to
+  3.1 GHz per AMD's listing; one review says 12 CUs, so trust AMD's page), NPU
+  rated 55 TOPS, OCuLink port, 64 GB soldered memory shared between CPU and
+  GPU (not upgradeable; sources disagree on LPDDR5 versus LPDDR5X, and quote
+  6400 MT/s). Confirm the configuration on the box label and in the BIOS.
+- The HX 470 is a refresh of the HX 370 ("Gorgon Point" versus "Strix Point"),
+  with the same CPU core counts and the same 890M graphics, a slightly faster NPU
+  and marginally higher clocks. Driver, Vulkan and ROCm findings for the HX 370
+  and for the 890M apply here; the `gfx1150` target name is from memory and
+  **unconfirmed** (check `rocminfo` or `vulkaninfo` on the box).
+- The OCuLink port could attach an external GPU later. Not part of this plan.
 - Your notes also mention an EVO-X2 order. The X2 uses a different chip
   (Strix Halo, `gfx1151`); this document covers the X1 only. Where the X2 would
   differ it is called out.
@@ -107,10 +115,11 @@ exact menu. Look for the equivalents below and note what is actually present.
    Docker does not need it.
 5. **GPU memory (UMA frame buffer).** Integrated GPUs reserve a fixed slice of
    RAM in firmware, then can also borrow more at runtime (GTT). For this box:
-   - Keep the reserved slice **moderate** (a typical option range is a few GB up
-     to 16 GB on sibling models; the exact options on the X1 are
-     **Unverified**). Do not give the GPU most of 64 GB: Postgres, the aligner
-     and the OS need RAM too.
+   - Keep the reserved slice **moderate**. A review of the sibling EVO-X1 Pro
+     Gen 2 (also HX 470) reportedly tested with a 16 GB frame buffer raised from
+     a 4 GB default, and a 12 GB option was not offered in its BIOS; the exact
+     options on your unit are **Unverified**. Do not give the GPU most of 64 GB:
+     Postgres, the aligner and the OS need RAM too.
    - On Linux the runtime-allocatable GTT limit can be raised with kernel
      parameters (`ttm.pages_limit`, and possibly `amdgpu.gttsize` on older
      kernels). Newer kernels may also expose a sysfs control for the
@@ -134,13 +143,16 @@ with lingering, so Ubuntu Server keeps everything familiar. Pick the newest
 Ubuntu **LTS** available when you download (check
 <https://ubuntu.com/download/server>; do not assume the release number).
 
-Why the kernel matters: this is a brand-new GPU generation. Older kernels and
-Mesa builds can miss Vulkan features or perform poorly. A guide for the sibling
-EVO-X2 recommends Ubuntu's OEM kernel track for better AMD support
-(**Unverified for the X1**). Practical rule: prefer the newest LTS release, or on
-an older LTS install the hardware-enablement (HWE) kernel and a current Mesa,
-then verify with `vulkaninfo --summary` that the Radeon 890M shows up under the
-RADV driver.
+Why the kernel matters: this is a recent GPU generation. Older kernels and
+Mesa builds can miss Vulkan features or perform poorly. Phoronix's review of a
+different HX 470 mini PC (BOSGAME VTA-439) reports that **Ubuntu 26.04 LTS** ran
+uneventfully on it; that is one machine's experience, not a support statement
+for the EVO-X1 Pro. Practical rule: prefer Ubuntu Server 26.04 LTS (or the
+newest LTS when you download), and on an older LTS install the
+hardware-enablement (HWE) kernel and a current Mesa. A guide for the sibling
+EVO-X2 recommends Ubuntu's OEM kernel track (**Unverified** for this model).
+Verify with `vulkaninfo --summary` that the Radeon 890M shows up under the RADV
+driver.
 
 ### Create the installer
 
@@ -514,6 +526,11 @@ personal data goes to any external provider.
 
 ## Sources
 
+- [EVO-X1 Pro with HX 470 and OCuLink (Igor's Lab)](https://www.igorslab.de/en/gmktec-evo-x1-pro-mini-pc-ryzen-ai-9-hx-470-radeon-890m-oculink/),
+  [TechRadar](https://techradar.com/pro/gmktec-launches-the-new-evo-x1-pro-mini-pc-with-ryzen-ai-9-hx-470-and-oculink-and-it-already-has-an-early-bird-deal)
+  and [Guru3D](https://guru3d.com/story/gmktec-refreshes-evox1-pro-mini-pc-with-amd-ryzen-ai-9-hx-470/)
+- [HX 470 versus HX 370 (Notebookcheck)](https://www.notebookcheck.net/Ryzen-AI-9-HX-470-vs-Ryzen-AI-9-HX-370-More-expensive-but-barely-any-faster.1327087.0.html)
+  and [Ubuntu 26.04 on an HX 470 mini PC (Phoronix)](https://phoronix.com/review/bosgame-vta-439)
 - [GMKtec EVO-X1 review (Liliputing)](https://liliputing.com/gmktec-evo-x1-review-mini-pc-shows-big-performance-can-come-from-small-packages/)
   and [Notebookcheck's review](https://www.notebookcheck.net/GMKtec-EVO-X1-mini-PC-review-New-boxy-design-with-Oculink-and-Ryzen-AI-9.961452.0.html)
 - [Qubes OS hardware report for the EVO-X1](https://forum.qubes-os.org/t/hcl-gmktec-nucbox-evo-x1-mini-pc-amd-ryzen-ai-9-hx-370-w-radeon-890m/31755)
