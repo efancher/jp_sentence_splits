@@ -40,12 +40,24 @@ database will not fix the limit.
 
 ## Hardware assumptions
 
-- GMKtec **EVO-X1 Pro** (US order: 64 GB RAM + 2 TB SSD): Ryzen AI 9 **HX 470**
-  (12 Zen 5 cores / 24 threads, up to 5.2 GHz), Radeon 890M iGPU (16 CUs, up to
-  3.1 GHz per AMD's listing; one review says 12 CUs, so trust AMD's page), NPU
-  rated 55 TOPS, OCuLink port, 64 GB soldered memory shared between CPU and
-  GPU (not upgradeable; sources disagree on LPDDR5 versus LPDDR5X, and quote
-  6400 MT/s). Confirm the configuration on the box label and in the BIOS.
+- GMKtec **EVO-X1 Pro** (US order: 64 GB RAM + 2 TB SSD). From the spec sheet
+  supplied by the owner (2026-12-27; not independently checked):
+  - Ryzen AI 9 **HX 470**: 12 cores / 24 threads (4 Zen 5 + 8 Zen 5c), 2.0 GHz
+    base, up to 5.2 GHz boost, 24 MB L3. Radeon 890M, 16 CUs, up to 3.1 GHz.
+    NPU up to 55 TOPS.
+  - **64 GB onboard LPDDR5 at 6400 MT/s**, soldered, shared by CPU and GPU. On a
+    128-bit bus that is about 100 GB/s theoretical peak (my arithmetic, assumes
+    the usual 128-bit width), which is the ceiling for LLM token speed.
+  - **Two M.2 2280 PCIe 4.0 x4 slots** (up to 8 TB each; **no SATA SSDs**). The
+    2 TB drive uses one, leaving a free slot (see [Backups](#backups)).
+  - **Dual 2.5 GbE** (Intel I226-V), Wi-Fi 7, USB4, OCuLink, HDMI 2.1 and
+    DisplayPort 2.1. Use Ethernet only; leave Wi-Fi off on a server.
+  - Cooling modes: Silent 35 W, Balanced 54 W, Performance up to 65 W peak.
+  - **Ships with Windows 11 Pro** and a pre-installed "GMKtec Claw" local-AI
+    app. The plan wipes both. Boot Windows once only if you want to check
+    hardware or update firmware through GMKtec's tools; no other Windows data
+    needs preserving.
+  - 120 W adapter, DC input 19 V / 6.32 A. Footprint 107 x 111 x 63 mm.
 - The HX 470 is a refresh of the HX 370 ("Gorgon Point" versus "Strix Point"),
   with the same CPU core counts and the same 890M graphics, a slightly faster NPU
   and marginally higher clocks. Driver, Vulkan and ROCm findings for the HX 370
@@ -56,9 +68,10 @@ database will not fix the limit.
   (Strix Halo, `gfx1151`); this document covers the X1 only. Where the X2 would
   differ it is called out.
 - Memory bandwidth, not compute, limits LLM token speed on an iGPU like this.
-  Expect modest speeds for dense models and better results from mixture-of-experts
-  models (few active parameters). Numbers below are to be **measured**, not
-  trusted.
+  With about 100 GB/s theoretical, a dense 8B model at Q4 (about 5 GB read per
+  generated token) cannot exceed roughly 20 tokens per second, and real speeds
+  are lower. Mixture-of-experts models (few active parameters) fare better.
+  Numbers below are to be **measured**, not trusted.
 
 ## Phase 0: before the box arrives
 
@@ -130,10 +143,13 @@ exact menu. Look for the equivalents below and note what is actually present.
    - Starting point: smallest reservation offered at or above 8 GB if the BIOS
      offers a choice, and about 32 GB maximum for GPU use in total. Adjust after
      measuring.
-6. **Fan and power profile:** if there is a performance or TDP mode setting,
-   pick a sustained (not "silent") mode. A long Whisper run is a sustained
-   load, and mini PCs throttle if undercooled. Place the box with airflow and
-   check temperatures during the burn-in (below).
+6. **Fan and power profile:** the box has Silent (35 W), Balanced (54 W) and
+   Performance (up to 65 W peak) modes. Where they are switched (BIOS, a
+   hardware button or Windows software) is **Unverified**; if only Windows
+   tooling changes it, set it before wiping Windows. Start with Balanced for an
+   always-on server and use Performance only if benchmarks justify the extra
+   heat and noise. The box is small (about 0.6 kg), so give it airflow and check
+   temperatures during the burn-in (below).
 7. **Save, exit, and photograph the final settings screens** for the record.
 
 ## Installing Ubuntu
@@ -387,6 +403,14 @@ mandatory before cutover, not after.
   second place, not only on the X1.
 - **Storage objects:** nightly sync of `/srv/supabase/storage` to the same
   target (incremental).
+- **Second M.2 slot (optional, cheap):** the box has a free PCIe 4.0 slot. A
+  second NVMe drive of at least the data size can hold nightly local copies
+  (`restic` or `rsync`) and survive a failure of the primary drive. It is the
+  same chassis, so it does not protect against theft, fire, a power surge or
+  deleting something by mistake. It adds a local layer, not an offsite one. Do
+  not set up RAID 1 for this: a mirror copies deletions and corruption instantly,
+  and a failed drive in a two-drive mirror still needs a replacement either way.
+  Opening the case may affect the warranty (check GMKtec's terms).
 - **Restore drill:** restore the latest dump into a scratch Postgres monthly
   and compare row counts. A backup never restored is a hope, not a backup.
 - **When the NAS arrives:** back up to it over the LAN or tailnet, keep the
