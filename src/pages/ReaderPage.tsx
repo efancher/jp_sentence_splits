@@ -506,7 +506,8 @@ export function ReaderPage() {
     else if (isTilesRoute || isDictateRoute) toggleReaderTool(data.rows[index]!.sentence, isTilesRoute ? 'tiles' : 'dictate');
     else setWalkthroughId(lessonSentenceId);
     setSelectedId(lessonSentenceId);
-    setTimeout(() => rowRefs.current[index]?.scrollIntoView({ block: 'center' }), 0);
+    // The chapter layout scrolls on selection (below), keeping the block's top in view.
+    if (!chapterMode) setTimeout(() => rowRefs.current[index]?.scrollIntoView({ block: 'center' }), 0);
     // The opener runs once per sentence (openedLessonRef), so the toggleReaderTool closure it captures is current enough.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lessonSentenceId, lessonChapterId, data, isWordCheckRoute, isGrammarCheckRoute, isReadCheckRoute, isShadowRoute, isTilesRoute, isDictateRoute]);
@@ -574,13 +575,29 @@ export function ReaderPage() {
     if (playing && !spanRef.current) setSelectedId(playing);
   }, [activeIndex, data]);
 
+  // In a chapter the focused row expands and the previous one collapses, so scroll only once that layout is in
+  // place (a scroll aimed at the old layout ends up partway down the new block), and put its top under the header.
+  const scrolledToIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (activeIndex < 0 || singleIndexRef.current !== null) return;
+    if (!chapterMode || !data || !selectedId || scrolledToIdRef.current === selectedId) return;
+    const row = rowRefs.current[data.rows.findIndex((item) => item.sentence.id === selectedId)];
+    if (!row) return;
+    scrolledToIdRef.current = selectedId;
+    const headerBottom = document.querySelector('.app-header')?.getBoundingClientRect().bottom ?? 0;
+    const { top, bottom } = row.getBoundingClientRect();
+    const sessionBarRoom = 112;
+    if (top < headerBottom || bottom > window.innerHeight - sessionBarRoom) {
+      window.scrollBy({ top: top - headerBottom - 8, behavior: 'smooth' });
+    }
+  }, [chapterMode, selectedId, data]);
+
+  useEffect(() => {
+    if (chapterMode || activeIndex < 0 || singleIndexRef.current !== null) return;
     rowRefs.current[activeIndex]?.scrollIntoView({
       behavior: 'smooth',
       block: 'center',
     });
-  }, [activeIndex]);
+  }, [chapterMode, activeIndex]);
 
   useEffect(() =>
     registerReportContext('reader', () => ({

@@ -156,6 +156,45 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
   });
 }
 
+test('moving to the next sentence keeps the top of its block below the header', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await seed(page);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('satori-glossbook');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(['sentences', 'bookSentences'], 'readwrite');
+    const now = new Date().toISOString();
+    for (let i = 1; i <= 30; i += 1) {
+      tx.objectStore('sentences').put({ id: `s-${i}`, normalizedKey: `s-${i}`, japanese: `これは${i}番目の長い文です。今日も一緒に読みましょう。`,
+        readingOnly: '', inlineReading: '', translation: `Sentence ${i}.`, targetVocabulary: [],
+        // Unknown words with meanings give the focused block its tall word list, like a real chapter.
+        vocabularySuggestions: Array.from({ length: 10 }, (_, w) => ({ id: `sg-${i}-${w}`, surface: '文', start: 0, end: 1,
+          expression: `言葉${i}-${w}`, reading: 'ことば', pos: '名詞/普通名詞/一般', english: 'word', source: 'morphology', selectedByDefault: true })),
+        sourceReferences: [], conflicts: [], firstOccurrenceIndex: i, importBatchIds: [], createdAt: now, updatedAt: now });
+      tx.objectStore('bookSentences').put({ id: `bs-${i}`, bookId: 'book', sentenceId: `s-${i}`, position: i,
+        status: 'unstarted', addedAt: now, chapterId: 'ch' });
+    }
+    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+    db.close();
+  });
+  await page.goto('/#/books/book/read?chapter=ch');
+  const next = page.getByRole('button', { name: 'Next sentence' });
+  const focused = page.locator('.reader-focused');
+  for (let i = 1; i <= 8; i += 1) {
+    await next.click();
+    await expect(focused).toContainText(`これは${i}番目`);
+    await expect(async () => {
+      const headerBottom = await page.locator('.app-header').evaluate((el) => el.getBoundingClientRect().bottom);
+      const { y } = (await focused.boundingBox())!;
+      expect(y).toBeGreaterThanOrEqual(headerBottom - 1);
+      expect(y).toBeLessThan(844 - 112);
+    }).toPass({ timeout: 4000 });
+  }
+});
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
   test(`reader ear tiles rebuild the sentence in the text at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
