@@ -400,7 +400,11 @@ export function ReaderPage() {
   const audioSentenceKey = (loadedData?.rows ?? []).map((row) => row.sentence.id).join(',');
   const audioKeys = useLiveQuery(async () => {
     if (!audioSentenceKey) return undefined; // rows not loaded yet: stay "unloaded", not "no audio"
-    return readSentenceAudioKeys(audioSentenceKey.split(','));
+    const ids = audioSentenceKey.split(',');
+    // The index hands clips back by sentence id (a hash); load them in reading order so Play starts at the top.
+    const position = new Map(ids.map((id, index) => [id, index]));
+    const keys = await readSentenceAudioKeys(ids);
+    return keys.sort((a, b) => position.get(a.sentenceId)! - position.get(b.sentenceId)!);
   }, [audioSentenceKey]);
   const [audioById, setAudioById] = useState<ReadonlyMap<string, SentenceAudio>>(new Map());
   const audioByIdRef = useRef(audioById);
@@ -1368,9 +1372,11 @@ export function ReaderPage() {
           <span className="muted">Puts every sentence into one &ldquo;Whole book&rdquo; chapter so episode focus and translations can be prepared.</span>
         </div>
       ) : null}
-      {firstPlayable === -1 ? (
+      {firstPlayable !== -1 ? null : !audioKeys || audioKeys.length > 0 ? (
+        <p className="muted" role="status">Loading audio…</p>
+      ) : (
         <p className="muted">No native audio for this {chapter ? 'chapter' : 'book'} yet.</p>
-      ) : null}
+      )}
       <div className="row" style={{ alignItems: 'center' }}>
         <label>
           Layout

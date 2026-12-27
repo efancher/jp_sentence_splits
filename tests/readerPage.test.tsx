@@ -179,7 +179,7 @@ describe('ReaderPage (always-available chapter read-along)', () => {
     await screen.findByText('電気を消しました。');
     expect(screen.queryByText('本を読みます。')).not.toBeInTheDocument();
     // ch-2's sentence has no native audio — degrades to plain text, no play button, and a warning.
-    expect(screen.getByText(/No native audio for this chapter yet\./)).toBeInTheDocument();
+    expect(await screen.findByText(/No native audio for this chapter yet\./)).toBeInTheDocument();
   });
 
   it('offers an optional whole-episode focus draft that never blocks reading', async () => {
