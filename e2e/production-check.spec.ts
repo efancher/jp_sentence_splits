@@ -61,8 +61,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
     await openCard(page);
     const card = page.getByRole('region', { name: 'Write it in Japanese' });
     await expect(card).toContainText('I read a book.');
-    // A sentence with no attempts yet starts at the top rung: words and grammar already shown.
-    await expect(card.getByLabel('Starting support')).toHaveValue('2');
+    // A sentence with no attempts yet starts at its top rung (fill in one blank); pick whole-sentence writing with help.
+    await expect(card.getByLabel('Starting support')).toHaveValue('4');
+    await card.getByLabel('Starting support').selectOption('2');
     await expect(card.getByLabel('Word hints')).toContainText('book');
     await card.getByLabel('Your Japanese').fill('本を読みます。');
     await card.getByRole('button', { name: 'Check my Japanese' }).click();
@@ -99,6 +100,7 @@ test('write-it-in-Japanese still works with the box offline', async ({ page }) =
   await page.goto('/#/books/book/read');
   await openCard(page);
   const card = page.getByRole('region', { name: 'Write it in Japanese' });
+  await card.getByLabel('Starting support').selectOption('0');
   await card.getByLabel('Your Japanese').fill('本読む');
   await card.getByRole('button', { name: 'Check my Japanese' }).click();
   await expect(card).toContainText(/isn.t available/);
@@ -114,7 +116,8 @@ test('a planner Write check link opens straight to the card', async ({ page }) =
   await page.goto('/#/books/book/write/s-0');
   const card = page.getByRole('region', { name: 'Write it in Japanese' });
   await expect(card).toContainText('I read a book.');
-  await expect(card.getByLabel('Starting support')).toHaveValue('2');
+  await expect(card.getByLabel('Starting support')).toHaveValue('4');
+  await card.getByLabel('Starting support').selectOption('2');
   // Hints already open stay open when the learner lowers the rung.
   await card.getByLabel('Starting support').selectOption('0');
   await expect(card.getByLabel('Word hints')).toContainText('book');
