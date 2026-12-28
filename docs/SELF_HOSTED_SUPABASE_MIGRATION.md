@@ -6,7 +6,7 @@ estimates from general knowledge, not measurements. Re-check against current cod
 and current provider documentation before acting.
 
 **Update 2026-12-28:** the plan is to replace the current app with one that does not
-use Supabase; see [REBUILD_AND_MIGRATION.md](REBUILD_AND_MIGRATION.md). Self-hosting
+use Supabase; see [its plan](https://github.com/efancher/satori-glossbook/blob/main/docs/PLAN.md) (private repository). Self-hosting
 Supabase is now only a [stopgap](#stopgap-running-the-current-app-on-the-evo-x1-pro)
 in case the hosted egress limit blocks the current app before the new one is ready.
 Access would be tailnet only (decided 2026-12-27). The rest of this file is the
@@ -192,7 +192,7 @@ third party with full read and write access.
 
 Moved from the 2026-12-27 migration plan; nothing here has been run. It assumes the
 machine is already set up as described in
-[REBUILD_AND_MIGRATION.md](REBUILD_AND_MIGRATION.md#setting-up-the-machine).
+the [new system's plan](https://github.com/efancher/satori-glossbook/blob/main/docs/PLAN.md#setting-up-the-machine) (private repository).
 
 Measure first which traffic uses the hosted egress ([SUPABASE_BUDGET.md](SUPABASE_BUDGET.md)).
 Reference audio already moved to R2, so the suspects are sync payloads and the

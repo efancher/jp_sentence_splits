@@ -25,7 +25,7 @@ The items below retain unfinished work, optional refinements and future ideas.
 
 - **New system and migration (planned 2026-12-28, nothing built).** The current app is
   to be replaced by a server-based one on a home machine, with family accounts, several
-  languages and learner progress reset. Plan: [REBUILD_AND_MIGRATION](REBUILD_AND_MIGRATION.md).
+  languages and learner progress reset. Plan: [satori-glossbook](https://github.com/efancher/satori-glossbook/blob/main/docs/PLAN.md) (private repository).
 
 - **Open decisions carried from the repository-split handoff (2026-11-16).**
   (1) Stored game rounds (`gameRounds` / `game_rounds`) were deleted 2026-11-30
