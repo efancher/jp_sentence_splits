@@ -1,0 +1,15 @@
+[Unit]
+Description=opencode web client (browser coding agent, tailnet-only via tailscale serve)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/jp_sentence_splits
+Environment=PATH=%h/.nvm/versions/node/v24.19.0/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/opencode-web.env
+ExecStart=%h/.nvm/versions/node/v24.19.0/bin/opencode web --hostname 127.0.0.1 --port 4096
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

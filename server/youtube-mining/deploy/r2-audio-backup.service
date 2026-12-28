@@ -1,0 +1,8 @@
+[Unit]
+Description=Mirror R2 reference-audio clips to local disk (additive, never prunes)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/jp_sentence_splits
+Environment=PATH=%h/.nvm/versions/node/v24.19.0/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/projects/jp_sentence_splits/node_modules/.bin/tsx scripts/backup-r2-reference-audio.ts --apply

@@ -309,3 +309,10 @@ challenges using node` with no `n challenge solving failed` warning.
   and the `label=unit` list of `systemd --user` units to sample memory for
   (default `aligner=shadowing-analysis-api.service,mining=youtube-mining-api.service`).
   See "`/status` resource page" above.
+
+## Other units kept in `deploy/`
+
+`r2-audio-backup.{service,timer}` mirrors the R2 reference clips to
+`~/backups/r2-reference-audio` daily. `opencode-web.service` runs the browser
+coding console on loopback port 4096; its password lives in
+`~/.config/opencode-web.env`, outside git. Install either like the units above.
