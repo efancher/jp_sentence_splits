@@ -9,7 +9,7 @@ documentation before running it.
 
 Scope: the machine only (firmware, operating system, base hardening, local
 Whisper and language models). What runs on it, and how the app moves onto it, is
-decided elsewhere: the new-system plan lives in a private repository, and
+decided elsewhere: the new-system plan is [REBUILD_AND_MIGRATION.md](REBUILD_AND_MIGRATION.md), and
 [SELF_HOSTED_SUPABASE_MIGRATION.md](SELF_HOSTED_SUPABASE_MIGRATION.md) holds the
 Supabase feature audit and stopgap. Related:
 [ASSIST_MODEL_EVAL_PLAN.md](ASSIST_MODEL_EVAL_PLAN.md),
