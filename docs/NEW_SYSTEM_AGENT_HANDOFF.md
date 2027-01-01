@@ -27,8 +27,11 @@ repeat the plan.
 - Ubuntu Server 26.04 LTS, plain server ISO. Access is tailnet-only
   (`tailscale serve`, never Funnel for the mining or analysis services). The
   phone is the client during the work day.
-- The new code lives in a **new private repository**, not in this one. The
-  current app stays live on hosted Supabase and the rented box until phase 5.
+- The new code lives in **this repository**, in a new top-level `next/`
+  directory (single repo, decided 2026-12-28). There is no second repository.
+  The current app stays live on hosted Supabase and the rented box until phase 5.
+- The repository is public: commit code and docs only, never secrets, cookies,
+  audio or database dumps.
 
 ## What you can do from this repository
 
@@ -49,9 +52,8 @@ Everything below is safe to do without the new machine:
   boundaries and overrides, so the import checks have a baseline.
 - **Keep the plan current.** When a decision changes, edit
   [REBUILD_AND_MIGRATION.md](REBUILD_AND_MIGRATION.md) (and
-  [X1_SERVER_SETUP.md](X1_SERVER_SETUP.md) if it concerns the machine). A copy of
-  the plan is kept in the private `satori-glossbook` repository as
-  `docs/PLAN.md`; tell the owner when the two differ.
+  [X1_SERVER_SETUP.md](X1_SERVER_SETUP.md) if it concerns the machine). This is the only
+  copy of the plan; the old private `satori-glossbook` repository is retired.
 
 ## What needs the owner
 
@@ -59,9 +61,9 @@ Everything below is safe to do without the new machine:
   anything needing a screen. Ask for the BIOS version and the GPU memory options
   it offers, and replace the "Unverified" notes in the setup guide with what the
   machine actually reports.
-- Creating the new private repository and granting access to it. If it does not
-  exist or you cannot reach it, stop at the end of the list above. **Do not
-  create the new system's workspaces inside this repository.**
+- Retiring the old private `satori-glossbook` repository (archive or delete it).
+  It holds only a superseded copy of the plan. Phase 1 onward builds in `next/`
+  of this repository; do not start it before phase 0 is done.
 - Secrets: hosted keys, Tailscale auth keys, model logins, the YouTube cookies
   file, backup encryption keys. Never commit them or paste them into docs.
 - Open decisions in the plan's last section (backup location and encryption,
@@ -83,10 +85,9 @@ Everything below is safe to do without the new machine:
 
 ## Suggested first steps
 
-1. Confirm with the owner whether the new private repository exists and whether
-   you have access to it.
+1. Confirm with the owner that the single-repo layout (`next/`) stands.
 2. Do the egress measurement and write the result into the plan's open decision.
 3. Set up the weekly hosted-database dump and the R2-mirror check.
 4. When the machine arrives, work through X1_SERVER_SETUP.md with the owner and
    record the real BIOS, kernel, `vulkaninfo` and memory-limit findings.
-5. Then follow the plan's "First ten working sessions" in the new repository.
+5. Then follow the plan's "First ten working sessions" in `next/`.
