@@ -9,6 +9,8 @@ and current provider documentation before acting.
 use Supabase; see [its plan](https://github.com/efancher/satori-glossbook/blob/main/docs/PLAN.md) (private repository). Self-hosting
 Supabase is now only a [stopgap](#stopgap-running-the-current-app-on-the-evo-x1-pro)
 in case the hosted egress limit blocks the current app before the new one is ready.
+Setting up the machine itself (BIOS, Ubuntu Server 26.04 LTS, Whisper and local
+models) is in [X1_SERVER_SETUP.md](X1_SERVER_SETUP.md).
 Access would be tailnet only (decided 2026-12-27). The rest of this file is the
 feature audit and the comparison of front-door options.
 
